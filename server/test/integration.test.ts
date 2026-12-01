@@ -29,7 +29,7 @@ async function client(name = `Tester${++n}`, sessionId = `session-${Math.random(
   expect(res.ok).toBe(true);
   return c;
 }
-const wait = <T>(c: C, ev: keyof ServerToClientEvents, pred: (x: any) => boolean = () => true, ms = 5000) =>
+const wait = <T = any>(c: C, ev: keyof ServerToClientEvents, pred: (x: T) => boolean = () => true, ms = 5000) =>
   new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`timeout waiting for ${ev}`)), ms);
     const h = (x: any) => {

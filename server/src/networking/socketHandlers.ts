@@ -80,7 +80,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager, profiles: Pro
       const cur = rooms.roomOfSession(p.sessionId);
       if (cur) {
         cur.room.attachSocket(cur.member, socket.id);
-        resumed = cur.room.state();
+        resumed = cur.room.state(cur.member.id);
       }
       if (prevOwner && prevOwner !== socket.id) {
         const old = io.sockets.sockets.get(prevOwner);
@@ -129,7 +129,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager, profiles: Pro
       const s = guard('room');
       if (!s) return ack({ ok: false, error: 'Not connected – please wait a moment.' });
       const room = rooms.create(s, p?.settings);
-      ack({ ok: true, data: room.state() });
+      ack({ ok: true, data: room.state(room.findBySession(s.sessionId)?.id) });
     });
 
     socket.on('room:join', (p, ack) => {
@@ -138,7 +138,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager, profiles: Pro
       if (!s) return ack({ ok: false, error: 'Not connected – please wait a moment.' });
       const res = rooms.join(s, String(p?.code ?? ''));
       if ('error' in res) return ack({ ok: false, error: JOIN_ERROR_TEXT[res.error], code: res.error });
-      ack({ ok: true, data: res.room.state() });
+      ack({ ok: true, data: res.room.state(res.room.findBySession(s.sessionId)?.id) });
     });
 
     socket.on('room:quickplay', (ack) => {
@@ -146,7 +146,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager, profiles: Pro
       const s = guard('room');
       if (!s) return ack({ ok: false, error: 'Not connected – please wait a moment.' });
       const room = rooms.quickplay(s);
-      ack({ ok: true, data: room.state() });
+      ack({ ok: true, data: room.state(room.findBySession(s.sessionId)?.id) });
     });
 
     socket.on('room:leave', () => {

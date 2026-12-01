@@ -1,0 +1,66 @@
+import { useApp } from '../store/appStore';
+import { audio } from '../services/audio';
+import { Button, PageShell } from '../components/ui';
+import { Segmented } from './CreateRoom';
+
+export function SettingsPage() {
+  const go = useApp((s) => s.go);
+  const settings = useApp((s) => s.settings);
+  const update = useApp((s) => s.updateSettings);
+  const setProfileOpen = useApp((s) => s.setProfileOpen);
+  return (
+    <PageShell title="Settings" onBack={() => go('menu')}>
+      <div className="grid gap-5 md:grid-cols-2">
+        <section className="panel flex flex-col gap-5 p-6">
+          <h2 className="heading text-lg">Audio</h2>
+          <label className="flex items-center justify-between">
+            <span>Sound effects</span>
+            <input type="checkbox" className="h-5 w-5 accent-[#22e39a]" checked={!settings.muted} onChange={(e) => update({ muted: !e.target.checked })} />
+          </label>
+          <label className="flex flex-col gap-2">
+            <span className="flex justify-between">
+              <span>Volume</span>
+              <span className="text-steel-400">{Math.round(settings.volume * 100)}%</span>
+            </span>
+            <input type="range" min={0} max={1} step={0.05} value={settings.volume} onChange={(e) => update({ volume: Number(e.target.value) })} />
+          </label>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              audio.unlock();
+              audio.play('bigCollect');
+            }}
+          >
+            Test sound
+          </Button>
+        </section>
+        <section className="panel flex flex-col gap-5 p-6">
+          <h2 className="heading text-lg">Gameplay</h2>
+          <label className="flex items-center justify-between">
+            <span>Screen shake</span>
+            <input type="checkbox" className="h-5 w-5 accent-[#22e39a]" checked={settings.screenShake} onChange={(e) => update({ screenShake: e.target.checked })} />
+          </label>
+          <label className="flex items-center justify-between">
+            <span>Show controls guide in HUD</span>
+            <input type="checkbox" className="h-5 w-5 accent-[#22e39a]" checked={settings.showControls} onChange={(e) => update({ showControls: e.target.checked })} />
+          </label>
+          <div>
+            <div className="mb-2">On-screen touch controls</div>
+            <Segmented
+              value={settings.touchControls}
+              onChange={(v) => update({ touchControls: v })}
+              options={[
+                { v: 'auto', label: 'Auto' },
+                { v: 'on', label: 'On' },
+                { v: 'off', label: 'Off' },
+              ]}
+            />
+          </div>
+          <Button variant="secondary" onClick={() => setProfileOpen(true)}>
+            Edit profile
+          </Button>
+        </section>
+      </div>
+    </PageShell>
+  );
+}

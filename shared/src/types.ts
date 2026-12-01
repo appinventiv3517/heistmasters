@@ -44,6 +44,8 @@ export interface LobbyPlayer {
 
 export interface RoomState {
   code: string;
+  /** The recipient's own member id in this room. */
+  you: string;
   status: RoomStatus;
   hostId: string;
   settings: RoomSettings;

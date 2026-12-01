@@ -130,9 +130,10 @@ export class Room {
     m.avatar = avatar;
   }
 
-  state(): RoomState {
+  state(forId = ''): RoomState {
     return {
       code: this.code,
+      you: forId,
       status: this.status,
       hostId: this.hostId,
       settings: this.settings,
@@ -157,8 +158,9 @@ export class Room {
     };
   }
 
+  /** Room state is sent per member so each client knows which player it is. */
   broadcast() {
-    this.io.toRoom(this.channel, 'room:state', this.state());
+    for (const m of this.members.values()) if (m.socketId) this.io.toSocket(m.socketId, 'room:state', this.state(m.id));
   }
 
   // ── Lobby actions ─────────────────────────────────────────
