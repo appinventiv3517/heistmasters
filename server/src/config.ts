@@ -1,5 +1,9 @@
-import 'dotenv/config';
 import path from 'node:path';
+import dotenv from 'dotenv';
+
+// Load .env from the server folder first, then from the repository root (npm workspaces run us from server/).
+dotenv.config();
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 
 export const config = {
   port: Number(process.env.PORT ?? 3001),

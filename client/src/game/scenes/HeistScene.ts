@@ -74,6 +74,8 @@ export class HeistScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private hudTimer = 0;
   private lastFrameAt = 0;
+  /** Camera-only override used by automated visual tests (?debug=1). */
+  private debug: { focus: { x: number; y: number } | null } = { focus: null };
   private target: Candidate | null = null;
   private lastPhase = '';
   private lastAlarmLevel = 0;
@@ -166,7 +168,7 @@ export class HeistScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsub.forEach((f) => f()));
     // Opt-in automation hook for end-to-end tests (?debug=1). Exposes nothing the server trusts.
     if (new URLSearchParams(window.location.search).has('debug')) {
-      (window as unknown as { __HEIST__: unknown }).__HEIST__ = { client: this.client, me: this.me, input: inputState };
+      (window as unknown as { __HEIST__: unknown }).__HEIST__ = { client: this.client, me: this.me, input: inputState, debug: this.debug };
     }
     this.lastPhase = this.client.latest.phase;
     this.lastAlarmLevel = alarmLevel(this.client.latest.alarm);
@@ -527,8 +529,9 @@ export class HeistScene extends Phaser.Scene {
     this.drawDarkness(time);
 
     const cam = this.cameras.main;
-    const tx = this.me.x - cam.width / 2;
-    const ty = this.me.y - cam.height / 2;
+    const focus = this.debug.focus ?? this.me;
+    const tx = focus.x - cam.width / 2;
+    const ty = focus.y - cam.height / 2;
     cam.scrollX = Phaser.Math.Linear(cam.scrollX, tx, Math.min(1, dt * 7));
     cam.scrollY = Phaser.Math.Linear(cam.scrollY, ty, Math.min(1, dt * 7));
 

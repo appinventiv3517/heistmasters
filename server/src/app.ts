@@ -27,7 +27,7 @@ export function createGameServer(opts: AppOptions = {}) {
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
     cors: { origin: origins },
     pingInterval: 10_000,
-    pingTimeout: 8_000,
+    pingTimeout: 20_000,
     maxHttpBufferSize: 32 * 1024,
   });
 

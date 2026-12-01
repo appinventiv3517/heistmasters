@@ -223,7 +223,7 @@ export const NON_HACKER_FAIL_CHANCE = 0.3;
 export const GUARD = {
   patrolSpeed: 78,
   investigateSpeed: 98,
-  chaseSpeed: 152,
+  chaseSpeed: 140,
   visionRange: 190,
   visionFov: (100 * Math.PI) / 180,
   catchRadius: 24,

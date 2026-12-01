@@ -85,7 +85,7 @@ function LeftPanel({ classId, color }: { classId: ClassId; color: number }) {
   self.inventory.forEach((i) => groups.set(i.type, (groups.get(i.type) ?? 0) + 1));
   const stunLeft = Math.max(0, (self.stunReadyAt - now) / 1000);
   return (
-    <div className="pointer-events-none absolute left-2 top-2 z-20 w-[200px] sm:left-3 sm:top-3 sm:w-[230px]">
+    <div className="pointer-events-none absolute left-2 top-[74px] z-20 w-[190px] sm:left-3 sm:w-[230px] lg:top-3">
       <div className="panel-tight p-3">
         <div className="flex items-center gap-2.5">
           <ClassPortrait classId={classId} size={40} />
@@ -158,7 +158,7 @@ function LeftPanel({ classId, color }: { classId: ClassId; color: number }) {
 function RightPanel() {
   const rows = useHud((s) => s.rows);
   return (
-    <div className="pointer-events-none absolute right-2 top-2 z-20 hidden w-[210px] sm:right-3 sm:top-3 md:block">
+    <div className="pointer-events-none absolute right-2 top-[74px] z-20 hidden w-[210px] sm:right-3 md:block lg:top-3">
       <div className="panel-tight p-3">
         <div className="mb-2 flex items-center justify-between">
           <span className="label !text-[10px]">Live ranking</span>

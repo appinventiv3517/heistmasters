@@ -131,7 +131,7 @@ export class Guard {
     if (best) {
       const range = this.visionRange(ctx);
       const proximity = 1 + (1 - Math.min(1, bestD / range)) * 1.6;
-      const rate = (1.15 + 0.35 * level) * CLASSES[best.classId].detectionMult * proximity;
+      const rate = (0.95 + 0.35 * level) * CLASSES[best.classId].detectionMult * proximity;
       this.alert = Math.min(1, this.alert + rate * dt);
       this.dir = lerpAngle(this.dir, Math.atan2(best.y - this.y, best.x - this.x), Math.min(1, dt * 6));
       this.lastSeen = { x: best.x, y: best.y };

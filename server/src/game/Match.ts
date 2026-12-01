@@ -900,7 +900,8 @@ export class Match {
   }
 
   private checkEnd(now: number) {
-    const stillIn = [...this.players.values()].some((p) => p.status !== 'extracted' && p.status !== 'left' && p.connected);
+    // Disconnected players still count until their reconnection grace period expires (status 'left').
+    const stillIn = [...this.players.values()].some((p) => p.status !== 'extracted' && p.status !== 'left');
     if (!stillIn) this.finish(now);
   }
 
