@@ -1,0 +1,7 @@
+node_modules
+dist
+*.log
+.env
+server/data/*.json
+.DS_Store
+test-results

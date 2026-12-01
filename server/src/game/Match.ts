@@ -1,0 +1,1024 @@
+// ─────────────────────────────────────────────────────────────
+//  Authoritative heist simulation. One instance per running match.
+//  The match owns no timers – the Room drives update(now) at 20 Hz,
+//  which keeps it deterministic and easy to unit-test.
+// ─────────────────────────────────────────────────────────────
+import {
+  ALARM,
+  alarmLevel,
+  CAMERA_DISABLE_SECONDS,
+  CAMERA_FOV,
+  CAMERA_HACK_SECONDS,
+  CAMERA_RANGE,
+  CAMERAS,
+  CLASSES,
+  circleCollides,
+  computeSpeed,
+  CONSOLE_DISABLE_SECONDS,
+  CONSOLE_HACK_SECONDS,
+  DETENTION_SECONDS,
+  dist,
+  DOOR_FORCE_SECONDS,
+  DOOR_HACK_SECONDS,
+  DOORS,
+  ESCALATION_LOOT,
+  EXTRACT_SECONDS,
+  EXTRACTIONS,
+  findFreeSpot,
+  FINAL_ESCAPE_SECONDS,
+  GADGET_CRATE_RESPAWN,
+  GADGET_CRATES,
+  GADGET_TYPES,
+  GADGET_USE_COOLDOWN,
+  GADGETS,
+  GUARD_RADIUS,
+  GUARD_ROUTE_ORDER,
+  GUARD_ROUTES,
+  DIFFICULTY_GUARDS,
+  inCone,
+  inExtraction,
+  INTERACT_RANGE,
+  LASERS,
+  laserActiveAt,
+  lineOfSight,
+  LOOT,
+  LOOT_SPAWNS,
+  MAX_GADGETS,
+  moveCircle,
+  NON_HACKER_FAIL_CHANCE,
+  pathBlocked,
+  PLAYER_RADIUS,
+  PLAYER_SPAWNS,
+  pointSegmentDistance,
+  PREP_SECONDS,
+  REINFORCEMENT_ROUTES,
+  SECURITY_CONSOLE,
+  STUN_COOLDOWN,
+  STUN_IMMUNITY,
+  STUN_DROP_FRACTION,
+  TILE,
+  ARREST_DROP_FRACTION,
+  VAULT_FORCE_SECONDS,
+  VAULT_HACK_SECONDS,
+  type CameraNet,
+  type Difficulty,
+  type GameEvent,
+  type InteractTarget,
+  type LootItemNet,
+  type LootSpawnDef,
+  type MatchInit,
+  type MatchResults,
+  type MovePayload,
+  type Phase,
+  type PlayerNet,
+  type SelfState,
+  type Snapshot,
+} from '@heist/shared';
+import { Guard, type GuardContext } from '../security/guards';
+import { computeResults } from './scoring';
+import type { MatchPlayerSeed, PlayerAction, SLoot, SPlayer } from './types';
+
+export interface MatchOptions {
+  duration: number; // seconds of heist time
+  difficulty: Difficulty;
+  prepSeconds?: number;
+  rand?: () => number;
+  matchId: string;
+}
+
+export interface MatchHooks {
+  events(events: GameEvent[]): void;
+  snapshot(s: Snapshot): void;
+  self(playerId: string, s: SelfState): void;
+  deny(playerId: string, reason: string): void;
+  end(results: MatchResults): void;
+}
+
+interface SCamera {
+  id: number;
+  angle: number;
+  phase: number;
+  disabledUntil: number;
+  alert: boolean;
+}
+
+interface Smoke {
+  id: number;
+  x: number;
+  y: number;
+  r: number;
+  until: number;
+}
+interface Decoy {
+  id: number;
+  x: number;
+  y: number;
+  until: number;
+}
+interface Crate {
+  id: number;
+  x: number;
+  y: number;
+  availableAt: number;
+}
+
+const DIFFICULTY_SPEED: Record<Difficulty, number> = { easy: 0.88, normal: 1, hard: 1.1 };
+const CAMERA_INTERACT_RANGE = 78;
+const DOOR_INTERACT_RANGE = 64;
+const CONSOLE_RANGE = 64;
+const OVERRIDE_RADIUS = 260;
+
+export class Match {
+  readonly id: string;
+  readonly startedAt: number;
+  readonly heistStart: number;
+  readonly endsAt: number;
+  readonly duration: number;
+  readonly difficulty: Difficulty;
+  phase: Phase = 'prep';
+  alarm = 0;
+  ended = false;
+
+  readonly players = new Map<string, SPlayer>();
+  private loot = new Map<number, SLoot>();
+  private nextLootId = 1;
+  private guards: Guard[] = [];
+  private cameras: SCamera[];
+  private laserDisabledUntil: number[] = LASERS.map(() => 0);
+  private doorOpen: boolean[] = DOORS.map(() => false);
+  private doorTempUntil: number[] = DOORS.map(() => 0);
+  private doorEffective: boolean[] = DOORS.map(() => false);
+  private smokes: Smoke[] = [];
+  private decoys: Decoy[] = [];
+  private crates: Crate[];
+  private nextFxId = 1;
+  private pending: GameEvent[] = [];
+  private lastUpdate: number;
+  private lastAlarmLevel = 0;
+  private lockdownReinforced = false;
+  private escalated = false;
+  private rand: () => number;
+  private results: MatchResults | null = null;
+
+  constructor(
+    seeds: MatchPlayerSeed[],
+    opts: MatchOptions,
+    private hooks: MatchHooks,
+    now: number,
+  ) {
+    this.id = opts.matchId;
+    this.rand = opts.rand ?? Math.random;
+    this.duration = opts.duration;
+    this.difficulty = opts.difficulty;
+    this.startedAt = now;
+    this.heistStart = now + (opts.prepSeconds ?? PREP_SECONDS) * 1000;
+    this.endsAt = this.heistStart + this.duration * 1000;
+    this.lastUpdate = now;
+
+    seeds.forEach((s, i) => {
+      const sp = PLAYER_SPAWNS[i % PLAYER_SPAWNS.length];
+      const cls = CLASSES[s.classId];
+      this.players.set(s.id, {
+        ...s,
+        x: sp.x,
+        y: sp.y,
+        dir: -Math.PI / 2,
+        moving: false,
+        tp: 1,
+        moveBudget: 0,
+        lastMoveAt: now,
+        status: 'active',
+        statusUntil: 0,
+        connected: true,
+        disconnectedAt: 0,
+        inventory: [],
+        weight: 0,
+        secured: 0,
+        collected: 0,
+        itemsCollected: 0,
+        extractedAt: null,
+        extractionZone: null,
+        gadgets: ['smoke'],
+        gadgetReadyAt: 0,
+        stunReadyAt: 0,
+        stunImmuneUntil: 0,
+        abilityReadyAt: this.heistStart + cls.ability.cooldown * 300,
+        abilityActiveUntil: 0,
+        action: null,
+        exposure: 0,
+        cameraCooldownUntil: 0,
+        laserCooldownUntil: 0,
+        everDetected: false,
+        timesDetected: 0,
+        timesCaught: 0,
+        devicesDisabled: 0,
+        stunsLanded: 0,
+      });
+    });
+
+    for (const spawn of LOOT_SPAWNS) this.spawnFrom(spawn);
+    const guardCount = DIFFICULTY_GUARDS[this.difficulty];
+    GUARD_ROUTE_ORDER.slice(0, guardCount).forEach((ri, i) => {
+      this.guards.push(new Guard(GUARD_ROUTES[ri].points, i % 2));
+    });
+    this.cameras = CAMERAS.map((c) => ({ id: c.id, angle: c.base, phase: this.rand() * Math.PI * 2, disabledUntil: 0, alert: false }));
+    this.crates = GADGET_CRATES.map((c, id) => ({ id, x: c.x, y: c.y, availableAt: 0 }));
+  }
+
+  // ── Helpers ───────────────────────────────────────────────
+  private emit(e: GameEvent) {
+    this.pending.push(e);
+  }
+
+  private spawnFrom(spawn: LootSpawnDef): SLoot | null {
+    if (this.rand() > spawn.chance) return null;
+    const type = spawn.pool[Math.floor(this.rand() * spawn.pool.length)];
+    const item: SLoot = { id: this.nextLootId++, type, x: spawn.x, y: spawn.y, dropped: false };
+    this.loot.set(item.id, item);
+    return item;
+  }
+
+  private lootNet(l: SLoot): LootItemNet {
+    return { id: l.id, type: l.type, x: Math.round(l.x), y: Math.round(l.y), dropped: l.dropped || undefined };
+  }
+
+  private elapsed(now: number) {
+    return Math.max(0, (now - this.heistStart) / 1000);
+  }
+
+  private remaining(now: number) {
+    return Math.max(0, (this.endsAt - now) / 1000);
+  }
+
+  private isPlaying() {
+    return this.phase === 'heist' || this.phase === 'escalation' || this.phase === 'final';
+  }
+
+  private addAlarm(amount: number) {
+    this.alarm = Math.min(ALARM.max, this.alarm + amount);
+  }
+
+  private smokeAt(x: number, y: number, now: number) {
+    return this.smokes.some((s) => s.until > now && dist(s.x, s.y, x, y) < s.r);
+  }
+
+  isHidden(p: SPlayer, now: number) {
+    return p.abilityActiveUntil > now && p.classId === 'ghost' ? true : this.smokeAt(p.x, p.y, now);
+  }
+
+  private sprinting(p: SPlayer, now: number) {
+    return p.classId === 'muscle' && p.abilityActiveUntil > now;
+  }
+
+  private maxSpeed(p: SPlayer, now: number) {
+    return computeSpeed(p.classId, p.weight, CLASSES[p.classId].capacity, this.sprinting(p, now));
+  }
+
+  private nearestGuards(x: number, y: number, count: number, maxDist: number) {
+    return this.guards
+      .filter((g) => g.state !== 'chase')
+      .map((g) => ({ g, d: dist(g.x, g.y, x, y) }))
+      .filter((o) => o.d <= maxDist)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, count)
+      .map((o) => o.g);
+  }
+
+  private markDetected(p: SPlayer, source: 'camera' | 'guard' | 'laser') {
+    p.everDetected = true;
+    p.timesDetected++;
+    this.emit({ type: 'detected', playerId: p.id, source, x: Math.round(p.x), y: Math.round(p.y) });
+  }
+
+  private updateDoors(now: number) {
+    for (const d of DOORS) {
+      const want = this.doorOpen[d.id] || this.doorTempUntil[d.id] > now;
+      const cur = this.doorEffective[d.id];
+      if (want === cur) continue;
+      if (!want && this.doorOccupied(d.id)) continue; // never crush anyone
+      this.doorEffective[d.id] = want;
+      this.emit({ type: 'door', doorId: d.id, open: want, by: null, forced: false });
+    }
+  }
+
+  private doorOccupied(doorId: number) {
+    const d = DOORS[doorId];
+    const x1 = d.x1 * TILE;
+    const y1 = d.y1 * TILE;
+    const x2 = (d.x2 + 1) * TILE;
+    const y2 = (d.y2 + 1) * TILE;
+    const overlaps = (x: number, y: number, r: number) => x + r > x1 && x - r < x2 && y + r > y1 && y - r < y2;
+    for (const p of this.players.values()) if (p.status !== 'extracted' && p.status !== 'left' && overlaps(p.x, p.y, PLAYER_RADIUS)) return true;
+    for (const g of this.guards) if (overlaps(g.x, g.y, GUARD_RADIUS)) return true;
+    return false;
+  }
+
+  private dropLoot(p: SPlayer, fraction: number): { value: number; items: LootItemNet[] } {
+    if (p.inventory.length === 0) return { value: 0, items: [] };
+    const total = p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0);
+    const target = total * fraction;
+    const pool = [...p.inventory].sort(() => this.rand() - 0.5);
+    const dropped: typeof pool = [];
+    let value = 0;
+    while (pool.length > 0 && (value < target || dropped.length === 0)) {
+      const it = pool.pop()!;
+      dropped.push(it);
+      value += LOOT[it.type].value;
+    }
+    const droppedIds = new Set(dropped.map((d) => d.id));
+    p.inventory = p.inventory.filter((i) => !droppedIds.has(i.id));
+    p.weight = p.inventory.reduce((s, i) => s + LOOT[i.type].weight, 0);
+    const items: LootItemNet[] = [];
+    for (const it of dropped) {
+      const spot = findFreeSpot(p.x, p.y, 8, this.doorEffective, this.rand);
+      const l: SLoot = { id: this.nextLootId++, type: it.type, x: spot.x, y: spot.y, dropped: true };
+      this.loot.set(l.id, l);
+      items.push(this.lootNet(l));
+    }
+    if (items.length) this.emit({ type: 'loot_spawned', items, reason: 'drop' });
+    return { value, items };
+  }
+
+  // ── Player input ──────────────────────────────────────────
+  handleMove(pid: string, m: MovePayload, now: number) {
+    const p = this.players.get(pid);
+    if (!p || this.ended) return;
+    if (![m.x, m.y, m.dir].every(Number.isFinite) || typeof m.tp !== 'number') return;
+    if (m.tp !== p.tp) return; // stale – client has not yet seen our last correction
+    p.dir = m.dir;
+    if (!this.isPlaying() || p.status !== 'active') {
+      p.moving = false;
+      return;
+    }
+    const speed = this.maxSpeed(p, now);
+    const elapsed = Math.min(0.5, Math.max(0, (now - p.lastMoveAt) / 1000));
+    p.lastMoveAt = now;
+    p.moveBudget = Math.min(p.moveBudget + speed * elapsed * 1.15, speed * 0.4 + 12);
+    const dx = m.x - p.x;
+    const dy = m.y - p.y;
+    const d = Math.hypot(dx, dy);
+    let nx = m.x;
+    let ny = m.y;
+    let corrected = false;
+    if (d > p.moveBudget) {
+      // Too fast – clamp to what was legitimately possible.
+      const k = p.moveBudget / d;
+      nx = p.x + dx * k;
+      ny = p.y + dy * k;
+      corrected = true;
+    }
+    if (d > 0 && (pathBlocked(p.x, p.y, nx, ny, PLAYER_RADIUS * 0.6, this.doorEffective) || circleCollides(nx, ny, PLAYER_RADIUS - 1.5, this.doorEffective))) {
+      nx = p.x;
+      ny = p.y;
+      corrected = true;
+    }
+    p.moveBudget = Math.max(0, p.moveBudget - Math.hypot(nx - p.x, ny - p.y));
+    p.moving = !!m.moving && Math.hypot(nx - p.x, ny - p.y) > 0.01;
+    p.x = nx;
+    p.y = ny;
+    if (corrected) p.tp++;
+  }
+
+  handleCancel(pid: string) {
+    const p = this.players.get(pid);
+    if (p) p.action = null;
+  }
+
+  handleInteract(pid: string, t: InteractTarget, now: number) {
+    const p = this.players.get(pid);
+    if (!p || this.ended) return;
+    if (!this.isPlaying() || p.status !== 'active') return;
+    if (!t || typeof t !== 'object') return;
+    const cls = CLASSES[p.classId];
+    const deny = (r: string) => this.hooks.deny(pid, r);
+    let action: Omit<PlayerAction, 'startedAt'> | null = null;
+
+    switch (t.kind) {
+      case 'loot': {
+        const l = this.loot.get(Number(t.id));
+        if (!l) return deny('That loot is gone.');
+        if (dist(p.x, p.y, l.x, l.y) > INTERACT_RANGE + 8) return deny('Too far away.');
+        const def = LOOT[l.type];
+        if (p.weight + def.weight > cls.capacity) return deny(`Bag full – ${def.name} needs ${def.weight} space. Extract to bank your loot.`);
+        action = { kind: 'collect', target: t, label: def.name, duration: def.collectSeconds * 1000, ax: l.x, ay: l.y, range: INTERACT_RANGE + 12, willFail: false };
+        break;
+      }
+      case 'door': {
+        const d = DOORS[Number(t.id)];
+        if (!d) return;
+        if (this.doorEffective[d.id]) return deny('Already open.');
+        if (dist(p.x, p.y, d.ax, d.ay) > DOOR_INTERACT_RANGE + (d.kind === 'vault' ? 16 : 0)) return deny('Too far away.');
+        const vault = d.kind === 'vault';
+        let kind: 'hack' | 'force';
+        let secs: number;
+        let willFail = false;
+        if (p.classId === 'hacker') {
+          kind = 'hack';
+          secs = (vault ? VAULT_HACK_SECONDS : DOOR_HACK_SECONDS) / cls.hackSpeed;
+        } else if (p.classId === 'muscle' || vault) {
+          kind = 'force';
+          secs = (vault ? VAULT_FORCE_SECONDS : DOOR_FORCE_SECONDS) / cls.forceSpeed;
+        } else {
+          kind = 'hack';
+          secs = DOOR_HACK_SECONDS;
+          willFail = this.rand() < NON_HACKER_FAIL_CHANCE;
+        }
+        action = { kind, target: t, label: `${kind === 'hack' ? 'Hacking' : 'Forcing'} ${d.name}`, duration: secs * 1000, ax: d.ax, ay: d.ay, range: DOOR_INTERACT_RANGE + 24, willFail };
+        break;
+      }
+      case 'camera': {
+        const c = this.cameras[Number(t.id)];
+        if (!c) return;
+        if (p.classId !== 'hacker') return deny('Only a Hacker can disable cameras directly. Try an EMP or the security console.');
+        if (c.disabledUntil > now) return deny('Camera already offline.');
+        const def = CAMERAS[c.id];
+        if (dist(p.x, p.y, def.x, def.y) > CAMERA_INTERACT_RANGE) return deny('Too far away.');
+        action = { kind: 'camera', target: t, label: 'Disabling camera', duration: CAMERA_HACK_SECONDS * 1000, ax: def.x, ay: def.y, range: CAMERA_INTERACT_RANGE + 12, willFail: false };
+        break;
+      }
+      case 'console': {
+        if (dist(p.x, p.y, SECURITY_CONSOLE.x, SECURITY_CONSOLE.y) > CONSOLE_RANGE) return deny('Too far away.');
+        const hacker = p.classId === 'hacker';
+        action = {
+          kind: 'console',
+          target: t,
+          label: 'Hacking security console',
+          duration: (hacker ? CONSOLE_HACK_SECONDS / 2 : CONSOLE_HACK_SECONDS) * 1000,
+          ax: SECURITY_CONSOLE.x,
+          ay: SECURITY_CONSOLE.y,
+          range: CONSOLE_RANGE + 16,
+          willFail: !hacker && this.rand() < NON_HACKER_FAIL_CHANCE,
+        };
+        break;
+      }
+      case 'crate': {
+        const c = this.crates[Number(t.id)];
+        if (!c) return;
+        if (c.availableAt > now) return deny('Crate is empty – restocking.');
+        if (p.gadgets.length >= MAX_GADGETS) return deny(`You can only carry ${MAX_GADGETS} gadgets.`);
+        if (dist(p.x, p.y, c.x, c.y) > INTERACT_RANGE + 8) return deny('Too far away.');
+        action = { kind: 'crate', target: t, label: 'Opening gadget crate', duration: 500, ax: c.x, ay: c.y, range: INTERACT_RANGE + 12, willFail: false };
+        break;
+      }
+      case 'extract': {
+        const z = EXTRACTIONS[Number(t.id)];
+        if (!z) return;
+        if (!inExtraction(z, p.x, p.y)) return deny('Step inside the extraction zone.');
+        action = { kind: 'extract', target: t, label: `Escaping via ${z.name}`, duration: EXTRACT_SECONDS * 1000, ax: p.x, ay: p.y, range: 9999, willFail: false };
+        break;
+      }
+      default:
+        return;
+    }
+    p.action = { ...action, startedAt: now };
+  }
+
+  handleAbility(pid: string, now: number) {
+    const p = this.players.get(pid);
+    if (!p || !this.isPlaying() || p.status !== 'active') return;
+    if (now < p.abilityReadyAt) return this.hooks.deny(pid, 'Ability recharging.');
+    const cls = CLASSES[p.classId];
+    p.abilityActiveUntil = now + cls.ability.duration * 1000;
+    p.abilityReadyAt = now + cls.ability.cooldown * 1000;
+    this.emit({ type: 'ability', playerId: p.id, classId: p.classId, x: Math.round(p.x), y: Math.round(p.y) });
+    if (p.classId === 'hacker') {
+      const n = this.disableElectronics(p.x, p.y, OVERRIDE_RADIUS, now + cls.ability.duration * 1000, p);
+      p.devicesDisabled += n;
+    } else if (p.classId === 'ghost') {
+      for (const g of this.guards) if (g.chasingId === p.id) g.loseTarget();
+    }
+  }
+
+  handleGadget(pid: string, slot: number, now: number) {
+    const p = this.players.get(pid);
+    if (!p || !this.isPlaying() || p.status !== 'active') return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= p.gadgets.length) return;
+    if (now < p.gadgetReadyAt) return;
+    const type = p.gadgets[slot];
+    const def = GADGETS[type];
+    const until = now + def.duration * 1000;
+    let ex = p.x;
+    let ey = p.y;
+    if (type === 'stun') {
+      if (now < p.stunReadyAt) return this.hooks.deny(pid, `Stun gadget recharging (${Math.ceil((p.stunReadyAt - now) / 1000)}s).`);
+      let target: SPlayer | null = null;
+      let bd = Infinity;
+      for (const o of this.players.values()) {
+        if (o.id === p.id || o.status !== 'active') continue;
+        const d = dist(p.x, p.y, o.x, o.y);
+        if (d <= def.radius && d < bd && lineOfSight(p.x, p.y, o.x, o.y, this.doorEffective)) {
+          bd = d;
+          target = o;
+        }
+      }
+      if (!target) return this.hooks.deny(pid, 'No rival in stun range.');
+      if (target.stunImmuneUntil > now || this.sprinting(target, now)) return this.hooks.deny(pid, `${target.name} is immune right now.`);
+      p.stunReadyAt = now + STUN_COOLDOWN * 1000;
+      p.stunsLanded++;
+      target.status = 'stunned';
+      target.statusUntil = until;
+      target.stunImmuneUntil = until + STUN_IMMUNITY * 1000;
+      target.action = null;
+      target.moving = false;
+      const lost = this.dropLoot(target, STUN_DROP_FRACTION);
+      this.emit({ type: 'stunned', playerId: target.id, by: p.id, x: Math.round(target.x), y: Math.round(target.y), fromX: Math.round(p.x), fromY: Math.round(p.y), lostValue: lost.value });
+      ex = target.x;
+      ey = target.y;
+    } else if (type === 'smoke') {
+      this.smokes.push({ id: this.nextFxId++, x: p.x, y: p.y, r: def.radius, until });
+      for (const g of this.guards) {
+        const target = g.chasingId ? this.players.get(g.chasingId) : null;
+        if (target && this.smokeAt(target.x, target.y, now)) g.loseTarget();
+      }
+    } else if (type === 'decoy') {
+      const m = moveCircle(p.x, p.y, Math.cos(p.dir) * 90, Math.sin(p.dir) * 90, 6, this.doorEffective);
+      ex = m.x;
+      ey = m.y;
+      this.decoys.push({ id: this.nextFxId++, x: ex, y: ey, until });
+      for (const g of this.guards) if (g.state !== 'chase' && dist(g.x, g.y, ex, ey) < def.radius) g.investigate({ x: ex, y: ey });
+    } else if (type === 'emp') {
+      p.devicesDisabled += this.disableElectronics(p.x, p.y, def.radius, until, p);
+    }
+    p.gadgets.splice(slot, 1);
+    p.gadgetReadyAt = now + GADGET_USE_COOLDOWN * 1000;
+    this.emit({ type: 'gadget', playerId: p.id, gadget: type, x: Math.round(ex), y: Math.round(ey) });
+  }
+
+  /** Cameras, lasers and electronic doors within radius go offline until `until`. Returns device count. */
+  private disableElectronics(x: number, y: number, radius: number, until: number, by: SPlayer): number {
+    let n = 0;
+    const cams: number[] = [];
+    for (const c of this.cameras) {
+      const def = CAMERAS[c.id];
+      if (dist(def.x, def.y, x, y) <= radius) {
+        if (c.disabledUntil < until) {
+          c.disabledUntil = until;
+          n++;
+          cams.push(c.id);
+        }
+      }
+    }
+    if (cams.length) this.emit({ type: 'cameras_disabled', cameraIds: cams, by: by.id });
+    LASERS.forEach((l, i) => {
+      if (pointSegmentDistance(x, y, l.x1, l.y1, l.x2, l.y2) <= radius && this.laserDisabledUntil[i] < until) {
+        this.laserDisabledUntil[i] = until;
+        n++;
+      }
+    });
+    for (const d of DOORS) {
+      if (d.kind !== 'security') continue;
+      if (dist(d.ax, d.ay, x, y) <= radius && !this.doorOpen[d.id] && this.doorTempUntil[d.id] < until) {
+        this.doorTempUntil[d.id] = until;
+        n++;
+      }
+    }
+    return n;
+  }
+
+  setConnected(pid: string, connected: boolean, now: number) {
+    const p = this.players.get(pid);
+    if (!p || p.status === 'left') return;
+    if (p.connected === connected) return;
+    p.connected = connected;
+    p.disconnectedAt = connected ? 0 : now;
+    if (!connected) {
+      p.action = null;
+      p.moving = false;
+    }
+    this.emit({ type: 'player_connection', playerId: pid, connected });
+  }
+
+  removePlayer(pid: string) {
+    const p = this.players.get(pid);
+    if (!p || p.status === 'left') return;
+    if (p.status !== 'extracted') this.dropLoot(p, 1);
+    p.status = 'left';
+    p.action = null;
+    p.connected = false;
+    this.emit({ type: 'player_left', playerId: pid });
+  }
+
+  // ── Simulation ────────────────────────────────────────────
+  update(now: number) {
+    if (this.ended) return;
+    const dt = Math.min(0.25, Math.max(0, (now - this.lastUpdate) / 1000));
+    this.lastUpdate = now;
+
+    this.updatePhase(now);
+    if (this.ended) return;
+    if (this.isPlaying()) {
+      this.updatePlayers(now);
+      this.updateDoors(now);
+      this.updateCameras(dt, now);
+      this.updateLasers(now);
+      this.updateGuards(dt, now);
+      this.updateWorld(now);
+      this.updateAlarm(dt);
+      this.checkEnd(now);
+    }
+    this.flush(now);
+  }
+
+  private updatePhase(now: number) {
+    let phase: Phase;
+    const rem = this.remaining(now);
+    if (now < this.heistStart) phase = 'prep';
+    else if (rem <= 0) phase = 'ended';
+    else if (rem <= FINAL_ESCAPE_SECONDS) phase = 'final';
+    else if (rem <= this.duration / 2) phase = 'escalation';
+    else phase = 'heist';
+    if (phase === this.phase) return;
+    // Escalation is applied once even if we jump straight to the final phase.
+    if ((phase === 'escalation' || phase === 'final') && !this.escalated) this.escalate();
+    this.phase = phase;
+    this.emit({ type: 'phase', phase });
+    if (phase === 'ended') this.finish(now);
+  }
+
+  private escalate() {
+    this.escalated = true;
+    this.alarm = Math.max(this.alarm, ALARM.escalationFloor);
+    // Security relocks every door – high-value rooms become harder to reach.
+    DOORS.forEach((d) => {
+      this.doorOpen[d.id] = false;
+    });
+    const items: LootItemNet[] = [];
+    for (const s of ESCALATION_LOOT) {
+      const l = this.spawnFrom(s);
+      if (l) items.push(this.lootNet(l));
+    }
+    if (items.length) this.emit({ type: 'loot_spawned', items, reason: 'escalation' });
+    this.reinforce(1);
+  }
+
+  private reinforce(index: number) {
+    const route = REINFORCEMENT_ROUTES[index];
+    if (!route) return;
+    const g = new Guard(route.points, 0);
+    this.guards.push(g);
+    this.emit({ type: 'reinforcements', count: 1 });
+  }
+
+  private updatePlayers(now: number) {
+    for (const p of this.players.values()) {
+      // Status timers.
+      if (p.status === 'stunned' && now >= p.statusUntil) p.status = 'active';
+      if (p.status === 'detained' && now >= p.statusUntil) {
+        const sp = PLAYER_SPAWNS[Math.floor(this.rand() * PLAYER_SPAWNS.length)];
+        p.x = sp.x;
+        p.y = sp.y;
+        p.tp++;
+        p.status = 'active';
+        p.stunImmuneUntil = now + 3000;
+        this.emit({ type: 'released', playerId: p.id });
+      }
+      if (p.status === 'active' && !p.connected && now - p.lastMoveAt > 400) p.moving = false;
+      if (p.status === 'active' && now - p.lastMoveAt > 300) p.moving = false;
+
+      const a = p.action;
+      if (!a) continue;
+      if (p.status !== 'active') {
+        p.action = null;
+        continue;
+      }
+      if (a.kind !== 'extract' && dist(p.x, p.y, a.ax, a.ay) > a.range) {
+        p.action = null;
+        continue;
+      }
+      if (!this.actionStillValid(p, a, now)) {
+        p.action = null;
+        continue;
+      }
+      if (now - a.startedAt >= a.duration) {
+        p.action = null;
+        this.completeAction(p, a, now);
+      }
+    }
+  }
+
+  private actionStillValid(p: SPlayer, a: PlayerAction, now: number): boolean {
+    const t = a.target;
+    switch (t.kind) {
+      case 'loot': {
+        const l = this.loot.get(t.id);
+        return !!l && p.weight + LOOT[l.type].weight <= CLASSES[p.classId].capacity;
+      }
+      case 'door':
+        return !this.doorEffective[t.id];
+      case 'camera':
+        return this.cameras[t.id].disabledUntil <= now;
+      case 'crate':
+        return this.crates[t.id].availableAt <= now && p.gadgets.length < MAX_GADGETS;
+      case 'extract':
+        return inExtraction(EXTRACTIONS[t.id], p.x, p.y);
+      default:
+        return true;
+    }
+  }
+
+  private completeAction(p: SPlayer, a: PlayerAction, now: number) {
+    const t = a.target;
+    switch (t.kind) {
+      case 'loot': {
+        const l = this.loot.get(t.id)!;
+        this.loot.delete(l.id);
+        p.inventory.push({ id: l.id, type: l.type });
+        p.weight += LOOT[l.type].weight;
+        p.collected += LOOT[l.type].value;
+        p.itemsCollected++;
+        this.emit({ type: 'loot_taken', lootId: l.id, by: p.id, lootType: l.type, value: LOOT[l.type].value });
+        break;
+      }
+      case 'door': {
+        const d = DOORS[t.id];
+        if (a.willFail) {
+          this.addAlarm(ALARM.hackFail);
+          this.emit({ type: 'hack_fail', playerId: p.id, x: Math.round(d.ax), y: Math.round(d.ay) });
+          for (const g of this.nearestGuards(d.ax, d.ay, 1, 700)) g.investigate({ x: p.x, y: p.y });
+          return;
+        }
+        this.doorOpen[d.id] = true;
+        this.doorEffective[d.id] = true;
+        const forced = a.kind === 'force';
+        if (d.kind === 'vault') this.addAlarm(forced ? ALARM.vaultForced : ALARM.vaultHacked);
+        else if (forced) this.addAlarm(ALARM.doorForced);
+        else p.devicesDisabled++;
+        if (forced) for (const g of this.nearestGuards(d.ax, d.ay, d.kind === 'vault' ? 2 : 1, 900)) g.investigate({ x: d.ax, y: d.ay + 40 });
+        this.emit({ type: 'door', doorId: d.id, open: true, by: p.id, forced });
+        break;
+      }
+      case 'camera': {
+        this.cameras[t.id].disabledUntil = now + CAMERA_DISABLE_SECONDS * 1000;
+        p.devicesDisabled++;
+        this.emit({ type: 'cameras_disabled', cameraIds: [t.id], by: p.id });
+        break;
+      }
+      case 'console': {
+        if (a.willFail) {
+          this.addAlarm(ALARM.consoleFail);
+          this.emit({ type: 'hack_fail', playerId: p.id, x: Math.round(a.ax), y: Math.round(a.ay) });
+          for (const g of this.nearestGuards(a.ax, a.ay, 2, 900)) g.investigate({ x: p.x, y: p.y });
+          return;
+        }
+        const until = now + CONSOLE_DISABLE_SECONDS * 1000;
+        for (const c of this.cameras) c.disabledUntil = Math.max(c.disabledUntil, until);
+        p.devicesDisabled += 3;
+        this.emit({ type: 'cameras_disabled', cameraIds: this.cameras.map((c) => c.id), by: p.id });
+        break;
+      }
+      case 'crate': {
+        const c = this.crates[t.id];
+        c.availableAt = now + GADGET_CRATE_RESPAWN * 1000;
+        const gadget = GADGET_TYPES[Math.floor(this.rand() * GADGET_TYPES.length)];
+        p.gadgets.push(gadget);
+        this.emit({ type: 'crate', crateId: c.id, playerId: p.id, gadget });
+        break;
+      }
+      case 'extract': {
+        const z = EXTRACTIONS[t.id];
+        const value = p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0);
+        p.secured += value;
+        p.inventory = [];
+        p.weight = 0;
+        p.status = 'extracted';
+        p.extractedAt = this.elapsed(now);
+        p.extractionZone = z.name;
+        p.moving = false;
+        for (const g of this.guards) if (g.chasingId === p.id) g.loseTarget();
+        this.emit({ type: 'extracted', playerId: p.id, value, zone: z.name });
+        break;
+      }
+    }
+  }
+
+  private updateCameras(dt: number, now: number) {
+    const level = alarmLevel(this.alarm);
+    const sweepMult = 1 + 0.15 * level + (this.escalated ? 0.2 : 0);
+    const seenBy = new Map<string, number>();
+    for (const c of this.cameras) {
+      const def = CAMERAS[c.id];
+      c.alert = false;
+      if (c.disabledUntil > now) continue;
+      c.phase += dt * def.speed * sweepMult * 2;
+      c.angle = def.base + Math.sin(c.phase) * def.sweep;
+      for (const p of this.players.values()) {
+        if (p.status !== 'active' || this.isHidden(p, now)) continue;
+        if (!inCone(def.x, def.y, c.angle, CAMERA_FOV, CAMERA_RANGE, p.x, p.y)) continue;
+        if (!lineOfSight(def.x, def.y, p.x, p.y, this.doorEffective)) continue;
+        c.alert = true;
+        if (!seenBy.has(p.id)) seenBy.set(p.id, c.id);
+      }
+    }
+    for (const p of this.players.values()) {
+      if (p.status !== 'active') {
+        p.exposure = 0;
+        continue;
+      }
+      if (seenBy.has(p.id) && now >= p.cameraCooldownUntil) {
+        const rate = (0.95 + 0.3 * level) * CLASSES[p.classId].detectionMult;
+        p.exposure += rate * dt;
+        if (p.exposure >= 1) {
+          p.exposure = 0;
+          p.cameraCooldownUntil = now + 3500;
+          this.addAlarm(ALARM.cameraDetect);
+          this.markDetected(p, 'camera');
+          for (const g of this.nearestGuards(p.x, p.y, 2, 800)) g.investigate({ x: p.x, y: p.y });
+        }
+      } else {
+        p.exposure = Math.max(0, p.exposure - dt * 0.5);
+      }
+    }
+  }
+
+  private laserActive(i: number, now: number) {
+    return this.laserDisabledUntil[i] <= now && laserActiveAt(LASERS[i], this.elapsed(now), this.escalated);
+  }
+
+  private updateLasers(now: number) {
+    LASERS.forEach((l, i) => {
+      if (!this.laserActive(i, now)) return;
+      for (const p of this.players.values()) {
+        if (p.status !== 'active' || now < p.laserCooldownUntil) continue;
+        if (pointSegmentDistance(p.x, p.y, l.x1, l.y1, l.x2, l.y2) > PLAYER_RADIUS) continue;
+        p.laserCooldownUntil = now + 2500;
+        this.addAlarm(ALARM.laserTrip);
+        this.markDetected(p, 'laser');
+        this.emit({ type: 'laser_trip', playerId: p.id, laserId: l.id, x: Math.round(p.x), y: Math.round(p.y) });
+        for (const g of this.nearestGuards(p.x, p.y, 2, 1200)) g.investigate({ x: p.x, y: p.y });
+      }
+    });
+  }
+
+  private updateGuards(dt: number, now: number) {
+    const players = [...this.players.values()];
+    const ctx: GuardContext = {
+      now,
+      doors: this.doorEffective,
+      alarmLevel: alarmLevel(this.alarm),
+      speedMult: DIFFICULTY_SPEED[this.difficulty],
+      players,
+      isHidden: (p) => this.isHidden(p, now),
+      onSpotted: (_g, p) => {
+        this.addAlarm(ALARM.guardSpotted);
+        this.markDetected(p, 'guard');
+      },
+      onCatch: (_g, p) => this.arrest(p, now),
+    };
+    for (const g of this.guards) g.update(dt, ctx);
+  }
+
+  private arrest(p: SPlayer, now: number) {
+    if (p.status !== 'active') return;
+    p.status = 'detained';
+    p.statusUntil = now + DETENTION_SECONDS * 1000;
+    p.action = null;
+    p.moving = false;
+    p.timesCaught++;
+    this.addAlarm(ALARM.arrest);
+    const lost = this.dropLoot(p, ARREST_DROP_FRACTION);
+    this.emit({ type: 'arrested', playerId: p.id, x: Math.round(p.x), y: Math.round(p.y), lostValue: lost.value });
+    for (const g of this.guards) if (g.chasingId === p.id) g.loseTarget();
+  }
+
+  private updateWorld(now: number) {
+    this.smokes = this.smokes.filter((s) => s.until > now);
+    this.decoys = this.decoys.filter((d) => d.until > now);
+  }
+
+  private updateAlarm(dt: number) {
+    const floor = this.escalated ? ALARM.escalationFloor : 0;
+    this.alarm = Math.max(floor, this.alarm - ALARM.decayPerSecond * dt);
+    const level = alarmLevel(this.alarm);
+    if (level !== this.lastAlarmLevel) {
+      this.emit({ type: 'alarm_level', level, alarm: Math.round(this.alarm) });
+      if (level === 3 && !this.lockdownReinforced) {
+        this.lockdownReinforced = true;
+        this.reinforce(0);
+      }
+      this.lastAlarmLevel = level;
+    }
+  }
+
+  private checkEnd(now: number) {
+    const stillIn = [...this.players.values()].some((p) => p.status !== 'extracted' && p.status !== 'left' && p.connected);
+    if (!stillIn) this.finish(now);
+  }
+
+  private finish(now: number) {
+    if (this.ended) return;
+    this.ended = true;
+    this.phase = 'ended';
+    this.flush(now);
+    this.results = computeResults(this.id, [...this.players.values()], this.duration, now);
+    this.hooks.end(this.results);
+  }
+
+  getResults() {
+    return this.results;
+  }
+
+  // ── Networking ────────────────────────────────────────────
+  private snapshot(now: number): Snapshot {
+    const players: PlayerNet[] = [...this.players.values()].map((p) => ({
+      id: p.id,
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+      dir: Math.round(p.dir * 100) / 100,
+      moving: p.moving,
+      status: p.status,
+      invisible: p.classId === 'ghost' && p.abilityActiveUntil > now,
+      sprint: this.sprinting(p, now),
+      connected: p.connected,
+      action: p.action ? { kind: p.action.kind, progress: Math.min(1, (now - p.action.startedAt) / p.action.duration) } : null,
+      carried: p.inventory.length,
+      secured: p.secured,
+    }));
+    const cameras: CameraNet[] = this.cameras.map((c) => ({
+      id: c.id,
+      angle: Math.round(c.angle * 100) / 100,
+      disabled: c.disabledUntil > now,
+      alert: c.alert,
+    }));
+    return {
+      t: now,
+      phase: this.phase,
+      remaining: this.phase === 'prep' ? Math.max(0, (this.heistStart - now) / 1000) : this.remaining(now),
+      alarm: Math.round(this.alarm * 10) / 10,
+      players,
+      guards: this.guards.map((g) => g.toNet()),
+      cameras,
+      lasers: LASERS.map((_, i) => this.isPlaying() && this.laserActive(i, now)),
+      doors: [...this.doorEffective],
+      crates: this.crates.map((c) => c.availableAt <= now),
+      smokes: this.smokes.map((s) => ({ id: s.id, x: Math.round(s.x), y: Math.round(s.y), r: s.r, until: s.until })),
+      decoys: this.decoys.map((d) => ({ id: d.id, x: Math.round(d.x), y: Math.round(d.y), until: d.until })),
+    };
+  }
+
+  selfState(p: SPlayer, now: number): SelfState {
+    const cls = CLASSES[p.classId];
+    return {
+      tp: p.tp,
+      x: p.x,
+      y: p.y,
+      status: p.status,
+      inventory: p.inventory,
+      weight: p.weight,
+      capacity: cls.capacity,
+      carriedValue: p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0),
+      secured: p.secured,
+      gadgets: p.gadgets,
+      abilityReadyAt: p.abilityReadyAt,
+      abilityActiveUntil: p.abilityActiveUntil,
+      stunReadyAt: p.stunReadyAt,
+      gadgetReadyAt: p.gadgetReadyAt,
+      statusUntil: p.statusUntil,
+      action: p.action
+        ? { kind: p.action.kind, label: p.action.label, progress: Math.min(1, (now - p.action.startedAt) / p.action.duration), total: p.action.duration / 1000 }
+        : null,
+      speed: this.maxSpeed(p, now),
+      reveal: p.classId === 'scout' && p.abilityActiveUntil > now,
+      everDetected: p.everDetected,
+    };
+  }
+
+  private flush(now: number) {
+    if (this.pending.length) {
+      const evts = this.pending;
+      this.pending = [];
+      this.hooks.events(evts);
+    }
+    this.hooks.snapshot(this.snapshot(now));
+    for (const p of this.players.values()) if (p.connected && p.status !== 'left') this.hooks.self(p.id, this.selfState(p, now));
+  }
+
+  getInit(pid: string, now: number): MatchInit | null {
+    const p = this.players.get(pid);
+    if (!p) return null;
+    return {
+      matchId: this.id,
+      you: pid,
+      serverNow: now,
+      prepEndsAt: this.heistStart,
+      endsAt: this.endsAt,
+      duration: this.duration,
+      difficulty: this.difficulty,
+      players: [...this.players.values()].map((o) => ({ id: o.id, name: o.name, avatar: o.avatar, classId: o.classId, color: o.color })),
+      loot: [...this.loot.values()].map((l) => this.lootNet(l)),
+      snapshot: this.snapshot(now),
+      self: this.selfState(p, now),
+    };
+  }
+
+  /** Test/diagnostic helpers. */
+  debugLoot() {
+    return [...this.loot.values()];
+  }
+  debugGuards() {
+    return this.guards;
+  }
+  debugSetDoor(id: number, open: boolean) {
+    this.doorOpen[id] = open;
+    this.doorEffective[id] = open;
+  }
+}

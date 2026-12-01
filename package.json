@@ -1,0 +1,19 @@
+{
+  "name": "heist-masters",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HEIST MASTERS – The Ultimate Robbery. Real-time multiplayer browser heist game.",
+  "workspaces": ["shared", "server", "client"],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c green,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client && npm run build -w server",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
+    "test": "npm run test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": { "node": ">=18.18" }
+}
