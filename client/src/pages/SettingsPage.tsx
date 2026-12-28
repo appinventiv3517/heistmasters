@@ -40,6 +40,13 @@ export function SettingsPage() {
             <span>Screen shake</span>
             <input type="checkbox" className="h-5 w-5 accent-[#22e39a]" checked={settings.screenShake} onChange={(e) => update({ screenShake: e.target.checked })} />
           </label>
+          <label className="flex items-center justify-between gap-4">
+            <span>
+              Comic-book style
+              <span className="block text-xs text-steel-400">Ink outlines, halftone dots and burst words. Outlines change from the next heist.</span>
+            </span>
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#22e39a]" checked={settings.comicStyle} onChange={(e) => update({ comicStyle: e.target.checked })} />
+          </label>
           <label className="flex items-center justify-between">
             <span>Show controls guide in HUD</span>
             <input type="checkbox" className="h-5 w-5 accent-[#22e39a]" checked={settings.showControls} onChange={(e) => update({ showControls: e.target.checked })} />

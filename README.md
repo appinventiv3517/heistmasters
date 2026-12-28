@@ -23,6 +23,7 @@ predicts. No paid services, accounts or API keys are needed.
 | **Match flow** | 10 s preparation → heist → security escalation at half time (doors relock, new lasers, reinforcements, bonus high-value loot) → final 45 s escape → results |
 | **Results** | Winner spotlight, rankings (secured / collected / lost / escapes / caught / detected), achievements, rematch votes, Play Again / Return to Lobby / Main Menu without page refresh |
 | **Presentation** | Procedurally drawn top-down art (no binary assets), lighting/darkness overlay, particles, door animations, alarm vignettes, Web Audio SFX with mute + volume, on-screen joystick for touch devices |
+| **Comic style** | Ink outlines, halftone shadows and burst words (ZAP!, KRAK!, BUSTED!) on top of the art; can be switched off in Settings |
 | **Netcode** | 20 Hz authoritative tick, client-side prediction with server correction, 110 ms snapshot interpolation, per-event rate limiting, reconnection with a 45 s in-match grace period |
 
 ## Tech stack

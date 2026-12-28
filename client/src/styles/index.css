@@ -77,6 +77,41 @@ body {
   box-shadow: inset 0 0 120px 30px rgba(255, 176, 32, 0.75);
 }
 
+/* Comic-book style */
+.halftone-vignette {
+  pointer-events: none;
+  background-image: radial-gradient(circle, rgba(4, 4, 10, 0.85) 32%, transparent 36%), radial-gradient(circle, rgba(4, 4, 10, 0.85) 32%, transparent 36%);
+  background-size: 10px 10px;
+  background-position: 0 0, 5px 5px;
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 72%, #000 115%);
+  mask-image: radial-gradient(ellipse at center, transparent 72%, #000 115%);
+}
+.comic-banner {
+  position: relative;
+  transform: rotate(-2deg);
+  padding: 0.3em 0.7em 0.25em;
+  color: #fff;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  border: 4px solid #07060d;
+  box-shadow: 7px 7px 0 #07060d;
+  background-image: radial-gradient(circle, rgba(7, 6, 13, 0.2) 30%, transparent 34%);
+  background-size: 9px 9px;
+  -webkit-text-stroke: 0.16em #07060d;
+  paint-order: stroke fill;
+}
+.comic-caption {
+  margin-top: 0.9rem;
+  transform: rotate(-1deg);
+  padding: 0.3rem 0.9rem;
+  border: 3px solid #07060d;
+  background: #fff7dc;
+  color: #14121c;
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow: 4px 4px 0 #07060d;
+}
+
 input[type='range'] {
   accent-color: #22e39a;
 }

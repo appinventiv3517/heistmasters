@@ -279,7 +279,19 @@ function Feed() {
 
 function BannerView() {
   const banner = useHud((s) => s.banner);
+  const comic = useApp((s) => s.settings.comicStyle);
   if (!banner) return null;
+  if (comic) {
+    const fill = { info: '#38bdf8', warn: '#ffc21a', danger: '#ff3b5c', success: '#22e39a' }[banner.tone];
+    return (
+      <div key={banner.id} className="pointer-events-none absolute inset-x-0 top-[20%] z-30 flex animate-pop flex-col items-center px-4 text-center">
+        <div className="comic-banner font-comic text-3xl uppercase sm:text-5xl" style={{ backgroundColor: fill }}>
+          {banner.title}
+        </div>
+        {banner.sub && <div className="comic-caption">{banner.sub}</div>}
+      </div>
+    );
+  }
   const tone = { info: 'text-white', warn: 'text-warn', danger: 'text-danger', success: 'text-loot' }[banner.tone];
   return (
     <div key={banner.id} className="pointer-events-none absolute inset-x-0 top-[22%] z-30 flex animate-pop flex-col items-center px-4 text-center">
@@ -293,6 +305,7 @@ function Vignettes() {
   const alarm = useHud((s) => s.alarm);
   const flash = useHud((s) => s.flash);
   const self = useHud((s) => s.self);
+  const comic = useApp((s) => s.settings.comicStyle);
   const [showFlash, setShowFlash] = useState(false);
   useEffect(() => {
     if (!flash) return;
@@ -303,6 +316,7 @@ function Vignettes() {
   const level = alarmLevel(alarm);
   return (
     <>
+      {comic && <div className="halftone-vignette absolute inset-0 z-[5]" />}
       {level >= 2 && <div className="alarm-vignette absolute inset-0 z-10 animate-pulseRed" style={{ animationDuration: level === 3 ? '0.7s' : '1.3s' }} />}
       {showFlash && <div className="detect-vignette absolute inset-0 z-10 animate-pulseRed" />}
       {self?.status === 'detained' && <div className="pointer-events-none absolute inset-0 z-10 bg-[repeating-linear-gradient(90deg,rgba(0,0,0,.55)_0_14px,transparent_14px_60px)]" />}

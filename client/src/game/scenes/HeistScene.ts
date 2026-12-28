@@ -31,6 +31,7 @@ import {
 import { audio } from '../../services/audio';
 import { useApp } from '../../store/appStore';
 import { inputState, useHud, type HudPrompt, type HudRow } from '../../store/hudStore';
+import { loadComicFont } from '../effects/comic';
 import { Fx } from '../effects/fx';
 import { DoorView } from '../entities/DoorView';
 import { GuardView } from '../entities/GuardView';
@@ -53,6 +54,18 @@ interface Candidate {
 
 /** Radius of the ring drawn when an ability fires. */
 const ABILITY_RING: Record<ClassId, number> = { hacker: 260, ghost: 80, muscle: 80, scout: 600, tock: 50, bramble: SNARE_RADIUS, paperwing: 120, orbit: 90, foghorn: FOG_RADIUS };
+/** Sound-effect word for each ability in the comic style. */
+const ABILITY_WORD: Record<ClassId, string> = {
+  hacker: 'BZZZT!',
+  ghost: 'POOF!',
+  muscle: 'VROOM!',
+  scout: 'PING!',
+  tock: 'TICK!',
+  bramble: 'SNAG!',
+  paperwing: 'FLUTTER!',
+  orbit: 'WOMP!',
+  foghorn: 'HOOONK!',
+};
 const CAMERA_INTERACT = 78;
 const DOOR_INTERACT = 64;
 
@@ -93,9 +106,11 @@ export class HeistScene extends Phaser.Scene {
   create() {
     this.client = this.registry.get('client') as GameClient;
     this.bank = this.client.bank;
-    generateTextures(this);
-    renderFacility(this, this.bank);
-    this.fx = new Fx(this, () => useApp.getState().settings.screenShake);
+    const comic = useApp.getState().settings.comicStyle;
+    loadComicFont();
+    generateTextures(this, comic);
+    renderFacility(this, this.bank, comic);
+    this.fx = new Fx(this, () => useApp.getState().settings.screenShake, () => useApp.getState().settings.comicStyle);
 
     const self = this.client.self;
     this.me = { x: self.x, y: self.y, dir: -Math.PI / 2, tp: self.tp, moving: false };
@@ -233,6 +248,7 @@ export class HeistScene extends Phaser.Scene {
     this.lootViews.delete(id);
     const def = LOOT[v.item.type];
     this.fx.burst(v.item.x, v.item.y, def.color, def.value >= 5000 ? 36 : 16, def.value >= 5000 ? 200 : 130);
+    if (def.value >= 5000) this.fx.pow(v.item.x, v.item.y - 44, 'KA-CHING!', 0xffc21a, 26);
     this.fx.floatText(v.item.x, v.item.y - 10, `+${formatMoney(def.value)}`, collectorId === this.client.you ? '#5effc1' : '#cbd5e1');
     this.tweens.killTweensOf(v.img);
     const view = this.views.get(collectorId);
@@ -295,7 +311,7 @@ export class HeistScene extends Phaser.Scene {
         case 'arrested': {
           this.fx.flash(e.x, e.y, 0xff3b5c, 70);
           this.fx.ring(e.x, e.y, 0x3b82f6, 60, 700);
-          this.fx.floatText(e.x, e.y - 30, 'BUSTED', '#ff3b5c', 20);
+          if (!this.fx.pow(e.x, e.y - 40, 'BUSTED!', 0xff3b5c, 34)) this.fx.floatText(e.x, e.y - 30, 'BUSTED', '#ff3b5c', 20);
           if (e.playerId === you) {
             audio.play('caught');
             this.fx.shake(0.01, 350);
@@ -309,6 +325,7 @@ export class HeistScene extends Phaser.Scene {
         case 'stunned': {
           this.fx.lightning(e.fromX, e.fromY, e.x, e.y);
           this.fx.burst(e.x, e.y, 0xfde047, 20, 160);
+          this.fx.pow(e.x, e.y - 40, 'ZAP!', 0xffd60a, 34);
           audio.play('stun');
           if (e.playerId === you) {
             this.fx.shake(0.008, 250);
@@ -321,8 +338,10 @@ export class HeistScene extends Phaser.Scene {
           const def = GADGETS[e.gadget];
           if (e.gadget === 'emp') {
             this.fx.ring(e.x, e.y, 0x38bdf8, def.radius, 700, 5);
+            this.fx.pow(e.x, e.y - 44, 'KRZZT!', 0x38bdf8, 30);
             audio.play('emp');
           } else if (e.gadget === 'smoke') {
+            this.fx.pow(e.x, e.y - 44, 'FWOOSH!', 0x9aa8c2, 28);
             audio.play('gadget');
           } else if (e.gadget === 'decoy') {
             this.fx.ring(e.x, e.y, 0xffb020, 120, 800);
@@ -334,11 +353,17 @@ export class HeistScene extends Phaser.Scene {
         case 'ability': {
           const c = CLASSES[e.classId].color;
           this.fx.ring(e.x, e.y, c, ABILITY_RING[e.classId], e.classId === 'scout' ? 1200 : 700, 5);
+          this.fx.pow(e.x, e.y - 48, ABILITY_WORD[e.classId], c, 28);
           if (e.classId === 'ghost' || e.classId === 'paperwing' || e.classId === 'bramble') this.fx.burst(e.x, e.y, c, 30, 120);
           if (e.classId === 'tock') {
             // Sparks where they left; the next snapshot shows where they landed.
             this.fx.burst(e.x, e.y, c, 22, 140);
-            if (e.playerId === you) this.time.delayedCall(90, () => this.fx.ring(this.me.x, this.me.y, c, BLINK_DISTANCE / 4, 350, 4));
+            if (e.playerId === you) {
+              this.time.delayedCall(90, () => {
+                this.fx.ring(this.me.x, this.me.y, c, BLINK_DISTANCE / 4, 350, 4);
+                this.fx.speedLines(e.x, e.y, this.me.x, this.me.y, c);
+              });
+            }
           }
           if (e.playerId === you) {
             audio.play('ability');
@@ -365,8 +390,12 @@ export class HeistScene extends Phaser.Scene {
               if (Phaser.Math.Distance.Between(this.me.x, this.me.y, d.ax, d.ay) < 500) audio.play('door');
               if (d.kind === 'vault') {
                 this.fx.shake(0.006, 400);
+                this.fx.pow(d.ax, d.ay - 10, e.forced ? 'KA-BOOM!' : 'CLUNK!', 0xff8a1f, 38);
                 hud.pushFeed(e.by ? `${this.name(e.by)} ${e.forced ? 'forced' : 'cracked'} the VAULT open!` : 'The vault is open!', 'loot');
-              } else if (e.by && e.forced) hud.pushFeed(`${this.name(e.by)} forced the ${d.name}`, 'warn');
+              } else if (e.by && e.forced) {
+                this.fx.pow(d.ax, d.ay - 10, 'KRAK!', 0xff8a1f, 32);
+                hud.pushFeed(`${this.name(e.by)} forced the ${d.name}`, 'warn');
+              }
             } else if (Phaser.Math.Distance.Between(this.me.x, this.me.y, d.ax, d.ay) < 500) audio.play('door');
           }
           break;
@@ -393,6 +422,7 @@ export class HeistScene extends Phaser.Scene {
           break;
         case 'laser_trip':
           this.fx.flash(e.x, e.y, 0xff3b5c, 50);
+          this.fx.pow(e.x, e.y - 40, 'BZAP!', 0xff3b5c, 28);
           audio.play('laser', 300);
           if (e.playerId !== you) hud.pushFeed(`${this.name(e.playerId)} tripped a laser`, 'warn');
           break;

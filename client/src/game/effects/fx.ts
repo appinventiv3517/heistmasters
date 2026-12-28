@@ -1,10 +1,16 @@
 import Phaser from 'phaser';
+import { COMIC_FONT, INK, reducedMotion } from './comic';
+
+const MAX_POWS = 6;
 
 /** Small library of reusable juicy effects. */
 export class Fx {
+  private pows: Phaser.GameObjects.Container[] = [];
+
   constructor(
     private scene: Phaser.Scene,
     private shakeEnabled: () => boolean,
+    private comicEnabled: () => boolean,
   ) {}
 
   burst(x: number, y: number, color: number, count = 18, speed = 140, depth = 55) {
@@ -31,6 +37,69 @@ export class Fx {
       .setScale(0.6);
     this.scene.tweens.add({ targets: t, y: y - 46, scale: 1, duration: 300, ease: 'Back.easeOut' });
     this.scene.tweens.add({ targets: t, alpha: 0, delay: 900, duration: 400, onComplete: () => t.destroy() });
+  }
+
+  /** Spiky comic burst with a word in it. Returns false when the comic style is switched off. */
+  pow(x: number, y: number, word: string, color = 0xffd60a, size = 30): boolean {
+    if (!this.comicEnabled()) return false;
+    while (this.pows.length >= MAX_POWS) this.pows.shift()!.destroy();
+    const text = this.scene.add
+      .text(0, 0, word, { fontFamily: COMIC_FONT, fontSize: `${size}px`, color: '#ffffff', stroke: '#07060d', strokeThickness: Math.max(5, size * 0.24), padding: { x: 8, y: 4 } })
+      .setOrigin(0.5);
+    const rx = text.width / 2 + size * 0.55;
+    const ry = text.height / 2 + size * 0.5;
+    const spikes = 13;
+    const pts = Array.from({ length: spikes * 2 }, (_, i) => {
+      const a = (i / (spikes * 2)) * Math.PI * 2;
+      const k = i % 2 ? 0.76 : 1 + Math.random() * 0.28;
+      return { x: Math.cos(a) * rx * k, y: Math.sin(a) * ry * k };
+    });
+    const g = this.scene.add.graphics();
+    g.fillStyle(INK, 0.55);
+    g.fillPoints(pts.map((p) => ({ x: p.x + 5, y: p.y + 6 })), true);
+    g.fillStyle(color, 1);
+    g.fillPoints(pts, true);
+    // Halftone: dots grow towards the bottom of the burst.
+    g.fillStyle(INK, 0.22);
+    const step = 7;
+    for (let row = 0, yy = -ry * 0.1; yy < ry; row++, yy += step * 0.8)
+      for (let xx = -rx + (row % 2 ? step / 2 : 0); xx < rx; xx += step) {
+        if ((xx / rx) ** 2 + (yy / ry) ** 2 < 0.5) g.fillCircle(xx, yy, 1 + 2 * Math.max(0, yy / ry));
+      }
+    g.lineStyle(3.5, INK, 1);
+    g.strokePoints(pts, true, true);
+
+    const c = this.scene.add.container(x, y, [g, text]).setDepth(62);
+    this.pows.push(c);
+    c.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.pows = this.pows.filter((p) => p !== c);
+      this.scene?.tweens?.killTweensOf(c);
+    });
+    const tilt = (Math.random() - 0.5) * 0.35;
+    c.setRotation(tilt);
+    if (!reducedMotion()) {
+      c.setScale(0.2).setRotation(tilt - 0.4);
+      this.scene.tweens.add({ targets: c, scale: 1, rotation: tilt, duration: 220, ease: 'Back.easeOut' });
+    }
+    this.scene.tweens.add({ targets: c, alpha: 0, delay: 1100, duration: 300, onComplete: () => c.destroy() });
+    return true;
+  }
+
+  /** Ink streaks showing which way something shot off. */
+  speedLines(x1: number, y1: number, x2: number, y2: number, color: number) {
+    if (!this.comicEnabled() || reducedMotion()) return;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 12) return;
+    const g = this.scene.add.graphics().setDepth(53).setPosition(x1, y1).setRotation(Math.atan2(y2 - y1, x2 - x1));
+    for (let i = -3; i <= 3; i++) {
+      const from = Math.random() * len * 0.35;
+      const to = len * (0.7 + Math.random() * 0.25);
+      g.lineStyle(5, INK, 0.9);
+      g.lineBetween(from, i * 5, to, i * 5);
+      g.lineStyle(2, i % 2 ? 0xffffff : color, 1);
+      g.lineBetween(from + 2, i * 5, to - 2, i * 5);
+    }
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 380, onComplete: () => g.destroy() });
   }
 
   ring(x: number, y: number, color: number, radius: number, duration = 600, width = 4, depth = 54) {

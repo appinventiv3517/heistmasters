@@ -3,11 +3,12 @@ export interface Settings {
   volume: number; // 0..1
   showControls: boolean;
   screenShake: boolean;
+  comicStyle: boolean;
   touchControls: 'auto' | 'on' | 'off';
 }
 
 const KEY = 'hm.settings.v1';
-const defaults: Settings = { muted: false, volume: 0.7, showControls: true, screenShake: true, touchControls: 'auto' };
+const defaults: Settings = { muted: false, volume: 0.7, showControls: true, screenShake: true, comicStyle: true, touchControls: 'auto' };
 
 export function loadSettings(): Settings {
   try {

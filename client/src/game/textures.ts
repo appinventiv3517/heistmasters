@@ -1,6 +1,7 @@
 // Procedurally generated art – every sprite is drawn at boot so the game ships
 // with zero binary assets while still looking like a cohesive illustrated style.
 import Phaser from 'phaser';
+import { inkOutline } from './effects/comic';
 import { CLASSES, LOOT, type ClassId, type LootType } from '@heist/shared';
 
 type G = Phaser.GameObjects.Graphics;
@@ -321,7 +322,7 @@ function radial(scene: Phaser.Scene, key: string, size: number, stops: [number, 
   tex.refresh();
 }
 
-export function generateTextures(scene: Phaser.Scene) {
+export function generateTextures(scene: Phaser.Scene, comic: boolean) {
   for (const cls of Object.keys(CLASSES) as ClassId[]) {
     for (let f = 0; f < 3; f++) gen(scene, `thief_${cls}_${f}`, 48, 48, (g) => (HERO_ART.includes(cls) ? drawHero(g, cls, f) : drawThief(g, cls, f)));
   }
@@ -382,4 +383,9 @@ export function generateTextures(scene: Phaser.Scene) {
     [0.6, 'rgba(160,170,185,0.6)'],
     [1, 'rgba(140,150,165,0)'],
   ]);
+
+  if (comic) {
+    const outlined = scene.textures.getTextureKeys().filter((k) => /^(thief|guard|loot)_|^(crate|camera)$/.test(k));
+    for (const key of outlined) inkOutline(scene, key);
+  }
 }

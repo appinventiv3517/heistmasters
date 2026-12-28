@@ -15,6 +15,8 @@ import {
   type FurnitureDef,
 } from '@heist/shared';
 
+import { halftoneTile, INK } from '../effects/comic';
+
 type G = Phaser.GameObjects.Graphics;
 
 const hash = (x: number, y: number, s = 0) => {
@@ -531,7 +533,18 @@ function drawFurniture(g: G, f: FurnitureDef, theme: BankTheme) {
   }
 }
 
-export function renderFacility(scene: Phaser.Scene, bank: BankDef): Phaser.GameObjects.RenderTexture {
+function inkFurniture(g: G, f: FurnitureDef) {
+  const x = f.x1 * TILE;
+  const y = f.y1 * TILE;
+  const w = (f.x2 - f.x1 + 1) * TILE;
+  const h = (f.y2 - f.y1 + 1) * TILE;
+  g.lineStyle(2.5, INK, 1);
+  if (f.kind === 'pillar' || f.kind === 'pedestal') g.strokeCircle(x + 16, y + 16, f.kind === 'pillar' ? 15.5 : 14.5);
+  else if (f.kind === 'plant') g.strokeCircle(x + 16, y + 16, 13);
+  else g.strokeRoundedRect(x + 1, y + 1, w - 2, h - 2, f.kind === 'car' ? 14 : f.kind === 'reactor' ? 18 : f.kind === 'tank' || f.kind === 'sofa' ? 9 : 4);
+}
+
+export function renderFacility(scene: Phaser.Scene, bank: BankDef, comic: boolean): Phaser.GameObjects.RenderTexture {
   const { grid, theme, rooms } = bank;
   const rt = scene.add.renderTexture(0, 0, WORLD_W, WORLD_H).setOrigin(0, 0).setDepth(0);
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
@@ -574,8 +587,28 @@ export function renderFacility(scene: Phaser.Scene, bank: BankDef): Phaser.GameO
       }
     }
 
+  if (comic) {
+    // Lay the halftone shadows down before furniture and walls go on top.
+    rt.draw(g);
+    g.clear();
+    halftoneTile(scene, 'halftone', TILE);
+    const dots = scene.make.image({ x: 0, y: 0, key: 'halftone', add: false }).setOrigin(0.5).setAlpha(0.55);
+    rt.beginDraw();
+    for (let ty = 0; ty < MAP_H; ty++)
+      for (let tx = 0; tx < MAP_W; tx++) {
+        if (isWall(tx, ty)) continue;
+        if (isWall(tx, ty - 1)) rt.batchDraw(dots.setRotation(0), (tx + 0.5) * TILE, (ty + 0.5) * TILE);
+        if (isWall(tx - 1, ty)) rt.batchDraw(dots.setRotation(-Math.PI / 2), (tx + 0.5) * TILE, (ty + 0.5) * TILE);
+      }
+    rt.endDraw();
+    dots.destroy();
+  }
+
   // Furniture
-  for (const f of bank.furniture) drawFurniture(g, f, theme);
+  for (const f of bank.furniture) {
+    drawFurniture(g, f, theme);
+    if (comic) inkFurniture(g, f);
+  }
 
   // Walls (with lit top edge and bevel)
   for (let ty = 0; ty < MAP_H; ty++)
@@ -607,6 +640,21 @@ export function renderFacility(scene: Phaser.Scene, bank: BankDef): Phaser.GameO
         g.fillRect(x + TILE - 2, y, 2, TILE);
       }
     }
+
+  // Heavy ink line wherever wall meets floor
+  if (comic) {
+    g.fillStyle(INK, 1);
+    for (let ty = 0; ty < MAP_H; ty++)
+      for (let tx = 0; tx < MAP_W; tx++) {
+        if (!isWall(tx, ty)) continue;
+        const x = tx * TILE;
+        const y = ty * TILE;
+        if (!isWall(tx, ty + 1)) g.fillRect(x - 1, y + TILE - 1, TILE + 2, 3);
+        if (!isWall(tx, ty - 1)) g.fillRect(x - 1, y - 2, TILE + 2, 3);
+        if (!isWall(tx + 1, ty)) g.fillRect(x + TILE - 1, y - 1, 3, TILE + 2);
+        if (!isWall(tx - 1, ty)) g.fillRect(x - 2, y - 1, 3, TILE + 2);
+      }
+  }
 
   // Main entrance glass doors (decorative, locked)
   const doorX = bank.frontDoor.x1 * TILE;
