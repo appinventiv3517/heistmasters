@@ -49,6 +49,7 @@ export function inkOutline(scene: Phaser.Scene, key: string, width = 1.8) {
 /** One tile of halftone shadow: big dots at the top edge, fading to nothing. */
 export function halftoneTile(scene: Phaser.Scene, key: string, size: number) {
   if (scene.textures.exists(key)) return;
+  // Drawn at the map's pixel detail, so no logical size is needed.
   const tex = scene.textures.createCanvas(key, size, size)!;
   const ctx = tex.getContext();
   ctx.fillStyle = '#04040a';

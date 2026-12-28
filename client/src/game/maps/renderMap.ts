@@ -15,6 +15,7 @@ import {
   type FurnitureDef,
 } from '@heist/shared';
 
+import { detail } from '../quality';
 import { halftoneTile, INK } from '../effects/comic';
 
 type G = Phaser.GameObjects.Graphics;
@@ -546,8 +547,10 @@ function inkFurniture(g: G, f: FurnitureDef) {
 
 export function renderFacility(scene: Phaser.Scene, bank: BankDef, comic: boolean): Phaser.GameObjects.RenderTexture {
   const { grid, theme, rooms } = bank;
-  const rt = scene.add.renderTexture(0, 0, WORLD_W, WORLD_H).setOrigin(0, 0).setDepth(0);
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  // Bake at a multiple of the world size, then show it scaled back down.
+  const m = detail.map;
+  const rt = scene.add.renderTexture(0, 0, WORLD_W * m, WORLD_H * m).setOrigin(0, 0).setDepth(0).setScale(1 / m);
+  const g = scene.make.graphics({ x: 0, y: 0 }, false).setScale(m);
 
   // Void background
   g.fillStyle(0x05070c, 1);
@@ -591,14 +594,14 @@ export function renderFacility(scene: Phaser.Scene, bank: BankDef, comic: boolea
     // Lay the halftone shadows down before furniture and walls go on top.
     rt.draw(g);
     g.clear();
-    halftoneTile(scene, 'halftone', TILE);
+    halftoneTile(scene, 'halftone', TILE * m);
     const dots = scene.make.image({ x: 0, y: 0, key: 'halftone', add: false }).setOrigin(0.5).setAlpha(0.55);
     rt.beginDraw();
     for (let ty = 0; ty < MAP_H; ty++)
       for (let tx = 0; tx < MAP_W; tx++) {
         if (isWall(tx, ty)) continue;
-        if (isWall(tx, ty - 1)) rt.batchDraw(dots.setRotation(0), (tx + 0.5) * TILE, (ty + 0.5) * TILE);
-        if (isWall(tx - 1, ty)) rt.batchDraw(dots.setRotation(-Math.PI / 2), (tx + 0.5) * TILE, (ty + 0.5) * TILE);
+        if (isWall(tx, ty - 1)) rt.batchDraw(dots.setRotation(0), (tx + 0.5) * TILE * m, (ty + 0.5) * TILE * m);
+        if (isWall(tx - 1, ty)) rt.batchDraw(dots.setRotation(-Math.PI / 2), (tx + 0.5) * TILE * m, (ty + 0.5) * TILE * m);
       }
     rt.endDraw();
     dots.destroy();
@@ -693,19 +696,42 @@ export function renderFacility(scene: Phaser.Scene, bank: BankDef, comic: boolea
       x: 0,
       y: 0,
       text: r.name.toUpperCase(),
-      style: { fontFamily: 'Chakra Petch, sans-serif', fontSize: '15px', color: '#cbd5e1', fontStyle: '700' },
+      style: { fontFamily: 'Chakra Petch, sans-serif', fontSize: '15px', color: '#cbd5e1', fontStyle: '700', resolution: m },
       add: false,
     });
-    t.setAlpha(0.22).setOrigin(0.5);
+    t.setAlpha(0.22).setOrigin(0.5).setScale(m);
     if (vertical) t.setRotation(-Math.PI / 2);
     if (repeat) {
       const width = (r.x2 - r.x1 + 1) * TILE;
-      rt.draw(t, r.x1 * TILE + width * 0.13, cy);
-      rt.draw(t, r.x1 * TILE + width * 0.65, cy);
+      rt.draw(t, (r.x1 * TILE + width * 0.13) * m, cy * m);
+      rt.draw(t, (r.x1 * TILE + width * 0.65) * m, cy * m);
     } else {
-      rt.draw(t, cx, cy);
+      rt.draw(t, cx * m, cy * m);
     }
     t.destroy();
   }
   return rt;
+}
+
+/** Soft pools of coloured light over everything in the bank that should shine. */
+export function addLights(scene: Phaser.Scene, bank: BankDef) {
+  const { accent, secondary } = bank.theme;
+  const light = (x: number, y: number, color: number, radius: number, alpha: number, pulse = false) => {
+    const img = scene.add.image(x, y, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(51).setAlpha(alpha);
+    img.setDisplaySize(radius * 2, radius * 2);
+    if (pulse) scene.tweens.add({ targets: img, alpha: alpha * 0.55, yoyo: true, repeat: -1, duration: 1300 + Math.random() * 700, ease: 'Sine.easeInOut' });
+  };
+  const middle = (f: { x1: number; x2: number; y1: number; y2: number }) => ({ x: ((f.x1 + f.x2 + 1) / 2) * TILE, y: ((f.y1 + f.y2 + 1) / 2) * TILE });
+  for (const f of bank.furniture) {
+    const { x, y } = middle(f);
+    if (f.kind === 'reactor') light(x, y, accent, 170, 0.55, true);
+    else if (f.kind === 'tank') light(x, y, accent, 62, 0.22, true);
+    else if (f.kind === 'rack') light(x, y, secondary, 48, 0.13);
+    else if (f.kind === 'console') light(x, y, 0x22e39a, 120, 0.22);
+    else if (f.kind === 'display' || f.kind === 'pedestal') light(x, y, 0xfff1c9, 56, 0.2);
+  }
+  for (const e of bank.extractions) light(middle(e).x, middle(e).y, 0x22e39a, 120, 0.2, true);
+  const vault = bank.rooms.find((r) => r.id === 'vault');
+  if (vault) light(middle(vault).x, middle(vault).y, accent, 210, 0.2);
+  for (const d of bank.doors) light(d.ax, d.ay, d.kind === 'vault' ? accent : secondary, 60, 0.16);
 }

@@ -4,6 +4,7 @@ import { useApp } from '../store/appStore';
 import { useHud } from '../store/hudStore';
 import { GameClient } from '../game/net/GameClient';
 import { Hud } from '../components/hud/Hud';
+import { useUiScale } from '../services/uiScale';
 import { Spinner } from '../components/ui';
 
 export function GameScreen() {
@@ -12,6 +13,7 @@ export function GameScreen() {
   const hostRef = useRef<HTMLDivElement>(null);
   const clientRef = useRef<GameClient | null>(null);
   const [ready, setReady] = useState(false);
+  const uiScale = useUiScale();
 
   // Create a fresh client + Phaser instance per match. Re-sync (same match) re-uses them.
   useEffect(() => {
@@ -55,7 +57,11 @@ export function GameScreen() {
           <Spinner /> Loading the facility…
         </div>
       )}
-      {ready && <Hud classId={me.classId} color={me.color} />}
+      {ready && (
+        <div className="absolute inset-0" style={{ zoom: uiScale }}>
+          <Hud classId={me.classId} color={me.color} />
+        </div>
+      )}
       {connection !== 'connected' && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-sm">
           <Spinner className="h-8 w-8 text-warn" />

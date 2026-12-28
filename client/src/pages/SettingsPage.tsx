@@ -35,6 +35,29 @@ export function SettingsPage() {
           </Button>
         </section>
         <section className="panel flex flex-col gap-5 p-6">
+          <h2 className="heading text-lg">Graphics</h2>
+          <div>
+            <div className="mb-2">Resolution</div>
+            <Segmented
+              value={settings.graphics}
+              onChange={(v) => update({ graphics: v })}
+              options={[
+                { v: 'auto', label: 'Auto', hint: 'Matches your screen' },
+                { v: 'ultra', label: '4K Ultra', hint: 'Needs a strong GPU' },
+                { v: 'performance', label: 'Fast', hint: 'For older devices' },
+              ]}
+            />
+          </div>
+          <label className="flex items-center justify-between gap-4">
+            <span>
+              HDR-style colour and lighting
+              <span className="block text-xs text-steel-400">Richer contrast, glowing lights and wide colour on screens that support it.</span>
+            </span>
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#22e39a]" checked={settings.hdr} onChange={(e) => update({ hdr: e.target.checked })} />
+          </label>
+          <p className="text-xs text-steel-400">Graphics changes apply from the next heist.</p>
+        </section>
+        <section className="panel flex flex-col gap-5 p-6">
           <h2 className="heading text-lg">Gameplay</h2>
           <label className="flex items-center justify-between">
             <span>Screen shake</span>

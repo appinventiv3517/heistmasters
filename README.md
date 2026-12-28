@@ -25,6 +25,7 @@ predicts. No paid services, accounts or API keys are needed.
 | **Results** | Winner spotlight, rankings (secured / collected / lost / escapes / caught / detected), achievements, rematch votes, Play Again / Return to Lobby / Main Menu without page refresh |
 | **Presentation** | Procedurally drawn top-down art (no binary assets), lighting/darkness overlay, particles, door animations, alarm vignettes, Web Audio SFX with mute + volume, on-screen joystick for touch devices |
 | **Comic style** | Ink outlines, halftone shadows and burst words (ZAP!, KRAK!, BUSTED!) on top of the art; can be switched off in Settings |
+| **Graphics** | Renders at the screen's real pixel density, up to 4K, with sprites, map and text baked at matching detail. Auto lowers the resolution if the frame rate drops; Settings has 4K Ultra, Fast and an HDR-style colour and lighting switch (contrast, glow, Display-P3 where supported – not true HDR10 output) |
 | **Netcode** | 20 Hz authoritative tick, client-side prediction with server correction, 110 ms snapshot interpolation, per-event rate limiting, reconnection with a 45 s in-match grace period |
 
 ## Tech stack

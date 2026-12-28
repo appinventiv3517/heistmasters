@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { detail } from '../quality';
 import { hex, type ClassId, type MatchPlayerInfo, type PlayerNet } from '@heist/shared';
 
 /** Visual representation of one thief: body, colour ring, name tag, status + progress indicators. */
@@ -36,7 +37,7 @@ export class PlayerView {
     this.progress = scene.add.graphics();
     this.name = scene.add
       .text(0, -32, info.name, {
-        fontFamily: 'Inter, sans-serif',
+        resolution: detail.text, fontFamily: 'Inter, sans-serif',
         fontSize: '12px',
         fontStyle: '600',
         color: '#ffffff',
@@ -46,7 +47,7 @@ export class PlayerView {
       .setOrigin(0.5, 1);
     this.name.setColor(isSelf ? '#5effc1' : hex(info.color));
     this.status = scene.add
-      .text(0, -46, '', { fontFamily: 'Chakra Petch, sans-serif', fontSize: '13px', fontStyle: '700', color: '#ffd166', stroke: '#05070c', strokeThickness: 4 })
+      .text(0, -46, '', { resolution: detail.text, fontFamily: 'Chakra Petch, sans-serif', fontSize: '13px', fontStyle: '700', color: '#ffd166', stroke: '#05070c', strokeThickness: 4 })
       .setOrigin(0.5, 1);
     for (let i = 0; i < 3; i++) this.stars.push(scene.add.image(0, 0, 'star').setVisible(false));
     this.container = scene.add.container(0, 0, [this.ring, this.body, this.progress, ...this.stars, this.name, this.status]);

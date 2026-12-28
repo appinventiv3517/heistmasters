@@ -10,11 +10,13 @@ import { Results } from './pages/Results';
 import { HowToPlay } from './pages/HowToPlay';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { useUiScale } from './services/uiScale';
 import { Toasts } from './components/Toasts';
 import { ProfileModal } from './components/ProfileModal';
 import { Button, Modal } from './components/ui';
 
 export default function App() {
+  const uiScale = useUiScale();
   const screen = useApp((s) => s.screen);
   const room = useApp((s) => s.room);
   const matchInit = useApp((s) => s.matchInit);
@@ -75,7 +77,8 @@ export default function App() {
 
   return (
     <div className="h-full w-full">
-      {page}
+      {/* The game canvas handles its own size; its HUD is scaled inside GameScreen. */}
+      {screen === 'game' && matchInit ? page : <div className="h-full w-full" style={{ zoom: uiScale }}>{page}</div>}
       {screen !== 'game' && connection === 'reconnecting' && (
         <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full border border-warn/40 bg-ink-900/90 px-4 py-2 text-sm text-warn backdrop-blur">Connection lost – reconnecting…</div>
       )}

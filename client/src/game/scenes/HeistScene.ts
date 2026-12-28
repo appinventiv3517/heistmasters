@@ -38,8 +38,9 @@ import { Fx } from '../effects/fx';
 import { DoorView } from '../entities/DoorView';
 import { GuardView } from '../entities/GuardView';
 import { PlayerView } from '../entities/PlayerView';
-import { renderFacility } from '../maps/renderMap';
+import { addLights, renderFacility } from '../maps/renderMap';
 import type { GameClient } from '../net/GameClient';
+import { detail, setDetail, worldZoom } from '../quality';
 import { generateTextures } from '../textures';
 
 interface LootView {
@@ -120,8 +121,11 @@ export class HeistScene extends Phaser.Scene {
     this.bank = this.client.bank;
     const comic = useApp.getState().settings.comicStyle;
     loadComicFont();
+    const res = this.registry.get('resolution') as number;
+    setDetail(this.game, worldZoom(this.scale.width / res, this.scale.height / res) * res, WORLD_W);
     generateTextures(this, comic);
     renderFacility(this, this.bank, comic);
+    if (useApp.getState().settings.hdr) addLights(this, this.bank);
     this.fx = new Fx(this, () => useApp.getState().settings.screenShake, () => useApp.getState().settings.comicStyle);
 
     const self = this.client.self;
@@ -136,6 +140,7 @@ export class HeistScene extends Phaser.Scene {
             fontFamily: 'Chakra Petch, sans-serif',
             fontSize: '12px',
             fontStyle: '700',
+            resolution: detail.text,
             color: '#5effc1',
             align: 'center',
           })
@@ -207,10 +212,11 @@ export class HeistScene extends Phaser.Scene {
   }
 
   private fitZoom() {
-    const w = this.scale.width;
-    const h = this.scale.height;
-    const zoom = Phaser.Math.Clamp(Math.min(w / 1100, h / 700), 0.5, 1.45);
-    this.cameras.main.setZoom(zoom);
+    const res = this.registry.get('resolution') as number;
+    const cam = this.cameras.main;
+    cam.setZoom(worldZoom(this.scale.width / res, this.scale.height / res) * res);
+    // Scroll is measured in canvas pixels, so re-centre whenever the canvas changes size.
+    cam.centerOn(this.me.x, this.me.y);
   }
 
   private queue(a: (typeof inputState.queued)[number]) {

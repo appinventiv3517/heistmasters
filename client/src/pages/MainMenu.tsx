@@ -33,7 +33,7 @@ export function MainMenu() {
         <div className="absolute bottom-0 right-0 h-[60vh] w-[60vh] rounded-full bg-loot/10 blur-3xl" />
       </div>
 
-      <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-4 py-6 sm:px-8 sm:py-10">
+      <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-4 py-6 sm:px-8 sm:py-8">
         <header className="flex items-center justify-between gap-3">
           <ConnectionPill />
           <button onClick={() => setProfileOpen(true)} className="panel-tight flex items-center gap-3 py-1.5 pl-1.5 pr-4 transition hover:border-white/20">
@@ -45,7 +45,7 @@ export function MainMenu() {
           </button>
         </header>
 
-        <main className="mt-10 grid flex-1 items-center gap-10 lg:mt-0 lg:grid-cols-[1.1fr_1fr]">
+        <main className="mt-10 grid flex-1 items-center gap-10 lg:mt-8 lg:grid-cols-[1.1fr_1fr]">
           <section className="animate-rise">
             <Logo />
             <p className="mt-6 max-w-md text-base leading-relaxed text-steel-300 sm:text-lg">
@@ -86,17 +86,17 @@ export function MainMenu() {
           </section>
 
           <section className="hidden lg:block">
-            <div className="panel relative overflow-hidden p-6">
-              <div className="label mb-4">Choose your hero</div>
-              <div className="grid grid-cols-3 gap-3">
+            <div className="panel relative overflow-hidden p-5">
+              <div className="label mb-3">Choose your hero</div>
+              <div className="grid grid-cols-3 gap-2.5">
                 {CLASS_IDS.map((c, i) => (
-                  <div key={c} className="animate-rise rounded-xl border border-white/5 bg-black/20 p-3" style={{ animationDelay: `${i * 50}ms` }}>
-                    <ClassPortrait classId={c} size={84} />
+                  <div key={c} className="animate-rise flex flex-col items-center rounded-xl border border-white/5 bg-black/20 p-2.5 text-center" style={{ animationDelay: `${i * 50}ms` }}>
+                    <ClassPortrait classId={c} size={64} />
                     <div className="mt-2 font-display text-sm font-bold uppercase text-white">{CLASSES[c].name}</div>
                   </div>
                 ))}
               </div>
-              <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                 {[
                   ['$12,000', 'Secret vault item'],
                   [String(BANK_IDS.length), 'Banks to rob'],
@@ -113,7 +113,7 @@ export function MainMenu() {
           </section>
         </main>
 
-        <footer className="mt-10 flex items-center justify-between text-xs text-steel-500">
+        <footer className="mt-8 flex items-center justify-between text-xs text-steel-500">
           <span>All loot values are fictional.</span>
           <span>v1.0 · server-authoritative multiplayer</span>
         </footer>

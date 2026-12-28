@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { detail } from '../quality';
 import type { GuardHold, GuardNet } from '@heist/shared';
 
 export class GuardView {
@@ -15,7 +16,7 @@ export class GuardView {
   constructor(scene: Phaser.Scene) {
     this.body = scene.add.image(0, 0, 'guard_0');
     this.icon = scene.add
-      .text(0, -26, '', { fontFamily: 'Chakra Petch, sans-serif', fontSize: '20px', fontStyle: '700', color: '#ffb020', stroke: '#05070c', strokeThickness: 5 })
+      .text(0, -26, '', { resolution: detail.text, fontFamily: 'Chakra Petch, sans-serif', fontSize: '20px', fontStyle: '700', color: '#ffb020', stroke: '#05070c', strokeThickness: 5 })
       .setOrigin(0.5, 1);
     this.bar = scene.add.graphics();
     this.container = scene.add.container(0, 0, [this.body, this.bar, this.icon]).setDepth(22);

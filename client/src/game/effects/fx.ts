@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { detail } from '../quality';
 import { COMIC_FONT, INK, reducedMotion } from './comic';
 
 const MAX_POWS = 6;
@@ -31,7 +32,7 @@ export class Fx {
 
   floatText(x: number, y: number, text: string, color = '#5effc1', size = 16) {
     const t = this.scene.add
-      .text(x, y, text, { fontFamily: 'Chakra Petch, sans-serif', fontSize: `${size}px`, fontStyle: '700', color, stroke: '#05070c', strokeThickness: 5 })
+      .text(x, y, text, { resolution: detail.text, fontFamily: 'Chakra Petch, sans-serif', fontSize: `${size}px`, fontStyle: '700', color, stroke: '#05070c', strokeThickness: 5 })
       .setOrigin(0.5)
       .setDepth(60)
       .setScale(0.6);
@@ -44,7 +45,7 @@ export class Fx {
     if (!this.comicEnabled()) return false;
     while (this.pows.length >= MAX_POWS) this.pows.shift()!.destroy();
     const text = this.scene.add
-      .text(0, 0, word, { fontFamily: COMIC_FONT, fontSize: `${size}px`, color: '#ffffff', stroke: '#07060d', strokeThickness: Math.max(5, size * 0.24), padding: { x: 8, y: 4 } })
+      .text(0, 0, word, { resolution: detail.text, fontFamily: COMIC_FONT, fontSize: `${size}px`, color: '#ffffff', stroke: '#07060d', strokeThickness: Math.max(5, size * 0.24), padding: { x: 8, y: 4 } })
       .setOrigin(0.5);
     const rx = text.width / 2 + size * 0.55;
     const ry = text.height / 2 + size * 0.5;
