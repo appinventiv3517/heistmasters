@@ -3,7 +3,7 @@ import { computeResults } from '../src/game/scoring';
 
 const base = (id: string, over: Record<string, unknown>) =>
   ({
-    id, name: id, avatar: { emoji: 0, color: 0 }, classId: 'scout', color: 0, profileId: id,
+    id, name: id, avatar: { emoji: 0, color: 0 }, classId: 'tiltstrike', color: 0, profileId: id,
     secured: 0, collected: 0, itemsCollected: 0, extractedAt: null, extractionZone: null, status: 'active',
     timesCaught: 0, timesDetected: 0, devicesDisabled: 0, stunsLanded: 0, everDetected: false,
     ...over,

@@ -13,6 +13,7 @@ import {
   pathBlocked,
   TILE,
   type DoorState,
+  type GuardHold,
   type GuardNet,
   type GuardState,
   type Vec,
@@ -53,8 +54,8 @@ export class Guard {
   private investigatePoint: Vec | null = null;
   private stuckTimer = 0;
   private lastProgress: Vec;
-  private rootedUntil = 0;
-  private rooted = false;
+  private heldUntil = 0;
+  private held: GuardHold | null = null;
 
   constructor(route: [number, number][], startIndex = 0) {
     this.id = nextGuardId++;
@@ -78,7 +79,7 @@ export class Guard {
       dir: Math.round(this.dir * 100) / 100,
       state: this.state,
       alert: Math.round(this.alert * 100) / 100,
-      rooted: this.rooted || undefined,
+      held: this.held ?? undefined,
     };
   }
 
@@ -94,9 +95,20 @@ export class Guard {
   }
 
   /** Hold the guard in place: no movement, sight or arrests until the given time. */
-  root(until: number) {
-    this.rootedUntil = Math.max(this.rootedUntil, until);
-    this.rooted = true;
+  hold(until: number, how: GuardHold) {
+    this.heldUntil = Math.max(this.heldUntil, until);
+    this.held = how;
+    this.loseTarget();
+  }
+
+  /** Shove the guard away from a point, sliding along walls, and break off any chase. */
+  pushFrom(x: number, y: number, distance: number, doors: DoorState) {
+    const a = Math.atan2(this.y - y, this.x - x);
+    const m = moveCircle(this.x, this.y, Math.cos(a) * distance, Math.sin(a) * distance, GUARD_RADIUS, doors);
+    this.x = m.x;
+    this.y = m.y;
+    this.path = [];
+    this.alert = 0;
     this.loseTarget();
   }
 
@@ -121,8 +133,8 @@ export class Guard {
   }
 
   update(dt: number, ctx: GuardContext) {
-    this.rooted = ctx.now < this.rootedUntil;
-    if (this.rooted) return;
+    if (ctx.now >= this.heldUntil) this.held = null;
+    if (this.held) return;
     const level = ctx.alarmLevel;
     if (this.state === 'chase') {
       this.updateChase(dt, ctx);

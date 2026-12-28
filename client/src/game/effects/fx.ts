@@ -85,6 +85,43 @@ export class Fx {
     return true;
   }
 
+  /** Chrome ball that races along a bouncing route. */
+  pinball(path: [number, number][], color: number) {
+    if (path.length < 2) return;
+    const ball = this.scene.add.graphics().setDepth(58);
+    ball.fillStyle(INK, 1);
+    ball.fillCircle(0, 0, 8);
+    ball.fillStyle(0xe5edf7, 1);
+    ball.fillCircle(0, 0, 6);
+    ball.fillStyle(0xffffff, 1);
+    ball.fillCircle(-2, -2, 2);
+    ball.setPosition(...path[0]);
+    const trail = this.scene.add.graphics().setDepth(53);
+    const next = (i: number) => {
+      if (i >= path.length) {
+        this.burst(ball.x, ball.y, color, 18, 170);
+        ball.destroy();
+        this.scene.tweens.add({ targets: trail, alpha: 0, duration: 300, onComplete: () => trail.destroy() });
+        return;
+      }
+      const [x1, y1] = path[i - 1];
+      const [x2, y2] = path[i];
+      this.scene.tweens.add({
+        targets: ball,
+        x: x2,
+        y: y2,
+        duration: Math.max(20, Math.hypot(x2 - x1, y2 - y1) * 1.1),
+        onComplete: () => {
+          trail.lineStyle(4, color, 0.55);
+          trail.lineBetween(x1, y1, x2, y2);
+          if (i < path.length - 1) this.ring(x2, y2, color, 22, 260, 3);
+          next(i + 1);
+        },
+      });
+    };
+    next(1);
+  }
+
   /** Ink streaks showing which way something shot off. */
   speedLines(x1: number, y1: number, x2: number, y2: number, color: number) {
     if (!this.comicEnabled() || reducedMotion()) return;

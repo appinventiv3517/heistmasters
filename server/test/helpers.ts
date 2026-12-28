@@ -3,7 +3,7 @@ import { Match, type MatchHooks } from '../src/game/Match';
 import type { MatchPlayerSeed } from '../src/game/types';
 import { findPath } from '../src/security/pathfinding';
 
-export function seeds(n: number, classes: MatchPlayerSeed['classId'][] = ['hacker', 'muscle', 'ghost', 'scout']): MatchPlayerSeed[] {
+export function seeds(n: number, classes: MatchPlayerSeed['classId'][] = ['monsoon', 'kilnheart', 'quiltguard', 'tiltstrike']): MatchPlayerSeed[] {
   return Array.from({ length: n }, (_, i) => ({
     id: `p${i}`,
     profileId: `profile-${i}`,
@@ -59,7 +59,7 @@ export function walkTo(ctx: ReturnType<typeof makeMatch>, pid: string, x: number
       continue;
     }
     const target = path[i];
-    const speed = computeSpeed(p.classId, p.weight, CLASSES[p.classId].capacity, false);
+    const speed = computeSpeed(p.classId, p.weight, CLASSES[p.classId].capacity);
     let budget = speed * 0.05;
     let cx = p.x;
     let cy = p.y;

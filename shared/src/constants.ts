@@ -44,7 +44,7 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 };
 
 // ── Character classes ────────────────────────────────────────
-export type ClassId = 'hacker' | 'ghost' | 'muscle' | 'scout' | 'tock' | 'bramble' | 'paperwing' | 'orbit' | 'foghorn';
+export type ClassId = 'kilnheart' | 'monsoon' | 'tiltstrike' | 'quiltguard' | 'clockburst' | 'rosebriar' | 'paperwing' | 'gravitide' | 'fogbreaker';
 
 export interface ClassDef {
   id: ClassId;
@@ -64,99 +64,75 @@ export interface ClassDef {
 }
 
 export const CLASSES: Record<ClassId, ClassDef> = {
-  hacker: {
-    id: 'hacker',
-    name: 'Hacker',
-    tagline: 'Every lock is a puzzle',
-    description:
-      'Disables cameras with a touch and cracks electronic doors twice as fast without ever failing. Travels light.',
-    color: 0x22e39a,
+  kilnheart: {
+    id: 'kilnheart',
+    name: 'Kilnheart',
+    tagline: 'Fired up. Never cracked.',
+    description: 'A living furnace of glazed clay with a fire where a heart should be. Doors glow, sag and give up.',
+    color: 0xff8038,
+    speed: 0.93,
+    capacity: 16,
+    hackSpeed: 1.0,
+    forceSpeed: 2.0,
+    detectionMult: 1.15,
+    noiseRadius: 58,
+    ability: { name: 'Meltdown', description: 'Melts the nearest closed security door within 6 tiles for good. Loud: it raises the alarm. Does not work on the vault.', cooldown: 24, duration: 0.6 },
+    perks: ['Forces doors 2× faster', 'Capacity 16', 'Heavy footsteps'],
+    stats: { speed: 2, stealth: 2, capacity: 5, tech: 1 },
+  },
+  monsoon: {
+    id: 'monsoon',
+    name: 'Monsoon',
+    tagline: 'The forecast is trouble',
+    description: 'A storm dancer in a whirling raincoat. Electronics hate the rain, and so do guards.',
+    color: 0xa3e635,
     speed: 1.0,
     capacity: 10,
     hackSpeed: 2.0,
     forceSpeed: 0.8,
     detectionMult: 1.0,
     noiseRadius: 46,
-    ability: {
-      name: 'System Override',
-      description: 'Shuts down every camera, laser and electronic door within a wide radius for 8s.',
-      cooldown: 26,
-      duration: 8,
-    },
+    ability: { name: 'Downpour', description: 'Blows nearby guards back and shorts out cameras, lasers and electronic doors within 8 tiles for 8s.', cooldown: 26, duration: 8 },
     perks: ['Can disable cameras directly', 'Hacks 2× faster, never fails', 'Capacity 10'],
     stats: { speed: 3, stealth: 3, capacity: 2, tech: 5 },
   },
-  ghost: {
-    id: 'ghost',
-    name: 'Ghost',
-    tagline: 'Seen by no one',
-    description:
-      'Moves silently and is noticed far more slowly by guards and cameras. Can vanish completely for a few seconds.',
-    color: 0xa78bfa,
-    speed: 1.06,
-    capacity: 9,
-    hackSpeed: 1.0,
-    forceSpeed: 0.8,
-    detectionMult: 0.55,
-    noiseRadius: 26,
-    ability: {
-      name: 'Vanish',
-      description: 'Become invisible to guards and cameras for 4s. Guards chasing you lose track.',
-      cooldown: 24,
-      duration: 4,
-    },
-    perks: ['Detected 45% slower', 'Quiet footsteps', 'Capacity 9'],
-    stats: { speed: 4, stealth: 5, capacity: 1, tech: 2 },
-  },
-  muscle: {
-    id: 'muscle',
-    name: 'Muscle',
-    tagline: 'Doors are a suggestion',
-    description:
-      'Hauls the heaviest bags and forces doors and the vault in half the time. Slightly slower on foot.',
-    color: 0xff8a3d,
-    speed: 0.92,
-    capacity: 16,
-    hackSpeed: 1.0,
-    forceSpeed: 2.0,
-    detectionMult: 1.15,
-    noiseRadius: 58,
-    ability: {
-      name: 'Adrenaline',
-      description: 'Sprint at +55% speed for 3.5s and shrug off stuns while it lasts.',
-      cooldown: 22,
-      duration: 3.5,
-    },
-    perks: ['Forces doors 2× faster', 'Capacity 16', 'Heavier footsteps'],
-    stats: { speed: 2, stealth: 2, capacity: 5, tech: 1 },
-  },
-  scout: {
-    id: 'scout',
-    name: 'Scout',
-    tagline: 'Knowledge is loot',
-    description:
-      'Spots valuables through the dark and reads guard intentions. Recon Pulse reveals the whole facility.',
-    color: 0x38bdf8,
-    speed: 1.0,
+  tiltstrike: {
+    id: 'tiltstrike',
+    name: 'Tiltstrike',
+    tagline: 'High score or nothing',
+    description: 'An arcade champion in chrome and neon who sees every angle in the room before you have found the door.',
+    color: 0x22d3ee,
+    speed: 1.02,
     capacity: 12,
     hackSpeed: 1.0,
     forceSpeed: 1.0,
     detectionMult: 0.95,
     noiseRadius: 44,
-    ability: {
-      name: 'Recon Pulse',
-      description: 'Reveals every loot item, guard and camera on the map for 6s.',
-      cooldown: 20,
-      duration: 6,
-    },
+    ability: { name: 'Multiball', description: 'Fires a pinball that bounces off walls. The first guard it hits is stunned for 5s.', cooldown: 18, duration: 5 },
     perks: ['Sees loot through darkness', 'Wider vision radius', 'Capacity 12'],
     stats: { speed: 3, stealth: 3, capacity: 3, tech: 3 },
   },
-  tock: {
-    id: 'tock',
-    name: 'Tock',
+  quiltguard: {
+    id: 'quiltguard',
+    name: 'Quiltguard',
+    tagline: 'Soft landing. Hard to stop.',
+    description: 'A towering patchwork guardian, stitched from a hundred blankets. Silent on every floor.',
+    color: 0xc4a1ff,
+    speed: 1.0,
+    capacity: 11,
+    hackSpeed: 1.0,
+    forceSpeed: 0.8,
+    detectionMult: 0.6,
+    noiseRadius: 24,
+    ability: { name: 'Pillow Fort', description: 'For 4s you cannot be arrested or stunned.', cooldown: 26, duration: 4 },
+    perks: ['Detected 40% slower', 'Almost silent footsteps', 'Capacity 11'],
+    stats: { speed: 3, stealth: 5, capacity: 2, tech: 2 },
+  },
+  clockburst: {
+    id: 'clockburst',
+    name: 'Clockburst',
     tagline: 'Always one second ahead',
-    description: 'A runaway clockwork courier who skips the moments in between. Quick, brittle, and gone before you blink.',
+    description: 'A brass speedster wound tighter than any spring, skipping the moments in between.',
     color: 0xf2b84b,
     speed: 1.08,
     capacity: 9,
@@ -168,11 +144,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perks: ['Fastest on foot', 'Shortest cooldown', 'Capacity 9'],
     stats: { speed: 5, stealth: 3, capacity: 1, tech: 3 },
   },
-  bramble: {
-    id: 'bramble',
-    name: 'Bramble',
+  rosebriar: {
+    id: 'rosebriar',
+    name: 'Rosebriar',
     tagline: 'Every rose has a getaway plan',
-    description: 'A masked gardener whose briars burst through any floor. Holds the guards still while the crew walks past.',
+    description: 'Crowned in petals and cloaked in thorns. The garden grows wherever they point.',
     color: 0xf472a8,
     speed: 0.98,
     capacity: 12,
@@ -188,8 +164,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'paperwing',
     name: 'Paperwing',
     tagline: 'Folds under no pressure',
-    description: 'An origami escape artist who sends rustling paper birds to make trouble somewhere else.',
-    color: 0xff7a59,
+    description: 'An origami avian with razor-sharp wings and a flock of paper birds for company.',
+    color: 0xff5d4a,
     speed: 1.04,
     capacity: 10,
     hackSpeed: 1.0,
@@ -200,11 +176,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perks: ['Detected 25% slower', 'Light footsteps', 'Capacity 10'],
     stats: { speed: 4, stealth: 4, capacity: 2, tech: 2 },
   },
-  orbit: {
-    id: 'orbit',
-    name: 'Orbit',
+  gravitide: {
+    id: 'gravitide',
+    name: 'Gravitide',
     tagline: 'What falls to me is mine',
-    description: 'Carries a pocket-sized moon with real pull. Heavy loot practically climbs into the bag.',
+    description: 'Ruler of a pocket-sized moon with real pull. Heavy loot practically climbs into the bag.',
     color: 0x7c8cff,
     speed: 0.96,
     capacity: 14,
@@ -216,12 +192,12 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perks: ['Clears a room in seconds', 'Capacity 14', 'Slightly slower'],
     stats: { speed: 2, stealth: 3, capacity: 4, tech: 3 },
   },
-  foghorn: {
-    id: 'foghorn',
-    name: 'Foghorn',
+  fogbreaker: {
+    id: 'fogbreaker',
+    name: 'Fogbreaker',
     tagline: 'Visibility: poor',
-    description: 'A salvage diver in a patched copper suit who brings the weather along. Slow, sturdy and hard to find.',
-    color: 0x3fb8a8,
+    description: 'A deep-sea titan in copper armour who brings the weather along. Slow, sturdy and hard to find.',
+    color: 0x2fc4b2,
     speed: 0.94,
     capacity: 15,
     hackSpeed: 0.9,
@@ -233,9 +209,15 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     stats: { speed: 2, stealth: 3, capacity: 5, tech: 1 },
   },
 };
-export const CLASS_IDS: ClassId[] = ['hacker', 'ghost', 'muscle', 'scout', 'tock', 'bramble', 'paperwing', 'orbit', 'foghorn'];
+export const CLASS_IDS: ClassId[] = ['kilnheart', 'monsoon', 'tiltstrike', 'quiltguard', 'clockburst', 'rosebriar', 'paperwing', 'gravitide', 'fogbreaker'];
 
 // Ability tuning used by the server and by client visuals.
+export const MELTDOWN_RADIUS = 192;
+export const DOWNPOUR_RADIUS = 260;
+export const DOWNPOUR_PUSH_RADIUS = 200;
+export const DOWNPOUR_PUSH = 120;
+export const PINBALL_RANGE = 900;
+export const PINBALL_BOUNCES = 6;
 export const BLINK_DISTANCE = 160;
 export const SNARE_RADIUS = 192;
 export const FLOCK_DISTANCE = 150;
@@ -306,7 +288,7 @@ export const DOOR_HACK_SECONDS = 3.5;
 export const DOOR_FORCE_SECONDS = 4.0;
 export const VAULT_HACK_SECONDS = 8.0;
 export const VAULT_FORCE_SECONDS = 7.0;
-export const NON_HACKER_FAIL_CHANCE = 0.3;
+export const HACK_FAIL_CHANCE = 0.3;
 
 export const GUARD = {
   patrolSpeed: 78,

@@ -59,9 +59,9 @@ describe('multiplayer server', () => {
     const early = await host.emitWithAck('room:start');
     expect(early.ok).toBe(false);
 
-    guest.emit('room:class', { classId: 'ghost' });
+    guest.emit('room:class', { classId: 'quiltguard' });
     guest.emit('room:ready', { ready: true });
-    await wait<RoomState>(host, 'room:state', (s) => s.players.some((p) => p.name === 'Guest' && p.ready && p.classId === 'ghost'));
+    await wait<RoomState>(host, 'room:state', (s) => s.players.some((p) => p.name === 'Guest' && p.ready && p.classId === 'quiltguard'));
 
     const initP = Promise.all([wait<MatchInit>(host, 'match:init', () => true, 8000), wait<MatchInit>(guest, 'match:init', () => true, 8000)]);
     const start = await host.emitWithAck('room:start');

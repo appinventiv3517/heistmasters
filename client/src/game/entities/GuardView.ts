@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import type { GuardNet } from '@heist/shared';
+import type { GuardHold, GuardNet } from '@heist/shared';
 
 export class GuardView {
   container: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Image;
   icon: Phaser.GameObjects.Text;
   bar: Phaser.GameObjects.Graphics;
-  rooted = false;
+  held: GuardHold | null = null;
   private frame = 0;
   private frameTimer = 0;
   private lastX = 0;
@@ -34,7 +34,7 @@ export class GuardView {
       }
     } else this.frame = 0;
     this.body.setTexture(`guard_${this.frame}`).setRotation(g.dir);
-    this.rooted = !!g.rooted;
+    this.held = g.held ?? null;
     let icon = '';
     let color = '#ffb020';
     if (g.state === 'chase') {
@@ -47,7 +47,8 @@ export class GuardView {
     this.icon.setColor(color);
     this.icon.setScale(g.state === 'chase' ? 1 + Math.sin(time / 80) * 0.12 : 1);
     this.bar.clear();
-    if (this.rooted) this.drawVines(time);
+    if (this.held === 'briar') this.drawVines(time);
+    else if (this.held === 'stun') this.drawStars(time);
     else if (g.alert > 0.02 && g.state !== 'chase') {
       this.bar.fillStyle(0x05070c, 0.8);
       this.bar.fillRect(-14, -24, 28, 4);
@@ -56,7 +57,7 @@ export class GuardView {
     }
   }
 
-  /** Thorny vines coiled round a guard caught by Bramble. */
+  /** Thorny vines coiled round a guard caught by Rosebriar. */
   private drawVines(time: number) {
     for (let i = 0; i < 3; i++) {
       const r = 14 + i * 4;
@@ -70,8 +71,14 @@ export class GuardView {
     }
   }
 
-  setRevealed(on: boolean) {
-    this.container.setDepth(on ? 52 : 22);
+  private drawStars(time: number) {
+    for (let i = 0; i < 4; i++) {
+      const a = time / 220 + (i * Math.PI) / 2;
+      this.bar.fillStyle(0x07060d, 1);
+      this.bar.fillCircle(Math.cos(a) * 17, Math.sin(a) * 9 - 14, 5);
+      this.bar.fillStyle(0xfde047, 1);
+      this.bar.fillCircle(Math.cos(a) * 17, Math.sin(a) * 9 - 14, 3.5);
+    }
   }
 
   destroy() {

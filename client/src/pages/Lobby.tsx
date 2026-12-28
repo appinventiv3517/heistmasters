@@ -88,7 +88,7 @@ function ClassCard({ id, selected, onSelect, disabled, count }: { id: ClassId; s
     >
       {count > 0 && <span className="chip absolute right-3 top-3 !text-[10px] text-steel-300">×{count}</span>}
       <div className="flex items-center gap-3">
-        <ClassPortrait classId={id} size={52} />
+        <ClassPortrait classId={id} size={84} />
         <div>
           <div className="font-display text-lg font-bold uppercase" style={{ color: col }}>
             {c.name}
@@ -219,7 +219,7 @@ export function Lobby() {
               {Array.from({ length: Math.max(0, room.settings.maxPlayers - room.players.length) }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-xl border border-dashed border-white/[0.07] p-3 text-sm text-steel-500">
                   <div className="h-11 w-11 rounded-full border border-dashed border-white/10" />
-                  Waiting for a thief…
+                  Waiting for a hero…
                 </div>
               ))}
             </div>
@@ -263,8 +263,8 @@ export function Lobby() {
           <section className="flex flex-col gap-4">
             <div className="panel p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="heading text-lg">Choose your character</h2>
-                <span className="text-xs text-steel-400">Characters can be shared</span>
+                <h2 className="heading text-lg">Choose your hero</h2>
+                <span className="text-xs text-steel-400">Heroes can be shared</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {CLASS_IDS.map((id) => (
@@ -290,7 +290,7 @@ export function Lobby() {
                       : `Waiting for at least ${MIN_PLAYERS} ready players (you count once you press Start).`
                     : self?.ready
                       ? 'Waiting for the host to start the heist…'
-                      : 'Pick a character and ready up.'}
+                      : 'Pick a hero and ready up.'}
               </div>
               <Button variant={self?.ready ? 'secondary' : 'warn'} size="lg" disabled={!self || room.status === 'playing'} onClick={() => app.setReady(!self?.ready)}>
                 {self?.ready ? '✓ Ready' : 'Ready up'}

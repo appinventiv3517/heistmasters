@@ -84,11 +84,11 @@ export function MainMenu() {
 
           <section className="hidden lg:block">
             <div className="panel relative overflow-hidden p-6">
-              <div className="label mb-4">Choose your character</div>
+              <div className="label mb-4">Choose your hero</div>
               <div className="grid grid-cols-3 gap-3">
                 {CLASS_IDS.map((c, i) => (
                   <div key={c} className="animate-rise rounded-xl border border-white/5 bg-black/20 p-3" style={{ animationDelay: `${i * 50}ms` }}>
-                    <ClassPortrait classId={c} size={56} />
+                    <ClassPortrait classId={c} size={84} />
                     <div className="mt-2 font-display text-sm font-bold uppercase text-white">{CLASSES[c].name}</div>
                   </div>
                 ))}

@@ -115,12 +115,12 @@ export function HowToPlay() {
           </div>
         </section>
         <section className="panel p-5 lg:col-span-3">
-          <h2 className="heading mb-3 text-lg">Characters</h2>
+          <h2 className="heading mb-3 text-lg">Heroes</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {CLASS_IDS.map((c) => (
               <div key={c} className="rounded-xl bg-black/20 p-4">
                 <div className="flex items-center gap-3">
-                  <ClassPortrait classId={c} size={44} />
+                  <ClassPortrait classId={c} size={72} />
                   <div className="font-display text-lg font-bold uppercase" style={{ color: hex(CLASSES[c].color) }}>
                     {CLASSES[c].name}
                   </div>

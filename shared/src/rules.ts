@@ -2,11 +2,11 @@ import { BASE_SPEED, CLASSES, MIN_WEIGHT_SPEED_FACTOR, USERNAME_MAX, USERNAME_MI
 import type { AchievementId, PlayerResult } from './types';
 
 /** Movement speed in px/s. Shared so client prediction matches server validation. */
-export function computeSpeed(classId: ClassId, weight: number, capacity: number, sprinting: boolean): number {
+export function computeSpeed(classId: ClassId, weight: number, capacity: number): number {
   const c = CLASSES[classId];
   const load = capacity > 0 ? Math.min(1, weight / capacity) : 0;
   const weightFactor = 1 - (1 - MIN_WEIGHT_SPEED_FACTOR) * load;
-  return BASE_SPEED * c.speed * weightFactor * (sprinting ? 1.55 : 1);
+  return BASE_SPEED * c.speed * weightFactor;
 }
 
 export const ACHIEVEMENTS: Record<AchievementId, { name: string; description: string; icon: string }> = {

@@ -7,11 +7,17 @@ import {
   ALARM,
   BANKS,
   BLINK_DISTANCE,
+  DOWNPOUR_PUSH,
+  DOWNPOUR_PUSH_RADIUS,
+  DOWNPOUR_RADIUS,
   DEFAULT_BANK,
   FLOCK_DISTANCE,
   FLOCK_LURE_RADIUS,
   FOG_RADIUS,
   GRAVITY_COLLECT_MULT,
+  MELTDOWN_RADIUS,
+  PINBALL_BOUNCES,
+  PINBALL_RANGE,
   SNARE_RADIUS,
   alarmLevel,
   CAMERA_DISABLE_SECONDS,
@@ -44,7 +50,7 @@ import {
   LOOT,
   MAX_GADGETS,
   moveCircle,
-  NON_HACKER_FAIL_CHANCE,
+  HACK_FAIL_CHANCE,
   pathBlocked,
   PLAYER_RADIUS,
   pointSegmentDistance,
@@ -59,6 +65,7 @@ import {
   type BankDef,
   type BankId,
   type CameraNet,
+  type DoorDef,
   type DoorState,
   type Difficulty,
   type GameEvent,
@@ -126,7 +133,6 @@ const DIFFICULTY_SPEED: Record<Difficulty, number> = { easy: 0.88, normal: 1, ha
 const CAMERA_INTERACT_RANGE = 78;
 const DOOR_INTERACT_RANGE = 64;
 const CONSOLE_RANGE = 64;
-const OVERRIDE_RADIUS = 260;
 
 export class Match {
   readonly id: string;
@@ -272,15 +278,15 @@ export class Match {
   }
 
   isHidden(p: SPlayer, now: number) {
-    return p.abilityActiveUntil > now && p.classId === 'ghost' ? true : this.smokeAt(p.x, p.y, now);
+    return this.smokeAt(p.x, p.y, now);
   }
 
-  private sprinting(p: SPlayer, now: number) {
-    return p.classId === 'muscle' && p.abilityActiveUntil > now;
+  private shielded(p: SPlayer, now: number) {
+    return p.classId === 'quiltguard' && p.abilityActiveUntil > now;
   }
 
-  private maxSpeed(p: SPlayer, now: number) {
-    return computeSpeed(p.classId, p.weight, CLASSES[p.classId].capacity, this.sprinting(p, now));
+  private maxSpeed(p: SPlayer) {
+    return computeSpeed(p.classId, p.weight, CLASSES[p.classId].capacity);
   }
 
   private nearestGuards(x: number, y: number, count: number, maxDist: number) {
@@ -359,7 +365,7 @@ export class Match {
       p.moving = false;
       return;
     }
-    const speed = this.maxSpeed(p, now);
+    const speed = this.maxSpeed(p);
     const elapsed = Math.min(0.5, Math.max(0, (now - p.lastMoveAt) / 1000));
     p.lastMoveAt = now;
     p.moveBudget = Math.min(p.moveBudget + speed * elapsed * 1.15, speed * 0.4 + 12);
@@ -409,7 +415,7 @@ export class Match {
         if (dist(p.x, p.y, l.x, l.y) > INTERACT_RANGE + 8) return deny('Too far away.');
         const def = LOOT[l.type];
         if (p.weight + def.weight > cls.capacity) return deny(`Bag full – ${def.name} needs ${def.weight} space. Extract to bank your loot.`);
-        action = { kind: 'collect', target: t, label: def.name, duration: (def.collectSeconds * 1000) / (p.classId === 'orbit' && p.abilityActiveUntil > now ? GRAVITY_COLLECT_MULT : 1), ax: l.x, ay: l.y, range: INTERACT_RANGE + 12, willFail: false };
+        action = { kind: 'collect', target: t, label: def.name, duration: (def.collectSeconds * 1000) / (p.classId === 'gravitide' && p.abilityActiveUntil > now ? GRAVITY_COLLECT_MULT : 1), ax: l.x, ay: l.y, range: INTERACT_RANGE + 12, willFail: false };
         break;
       }
       case 'door': {
@@ -421,16 +427,16 @@ export class Match {
         let kind: 'hack' | 'force';
         let secs: number;
         let willFail = false;
-        if (p.classId === 'hacker') {
+        if (p.classId === 'monsoon') {
           kind = 'hack';
           secs = (vault ? VAULT_HACK_SECONDS : DOOR_HACK_SECONDS) / cls.hackSpeed;
-        } else if (p.classId === 'muscle' || vault) {
+        } else if (p.classId === 'kilnheart' || vault) {
           kind = 'force';
           secs = (vault ? VAULT_FORCE_SECONDS : DOOR_FORCE_SECONDS) / cls.forceSpeed;
         } else {
           kind = 'hack';
           secs = DOOR_HACK_SECONDS;
-          willFail = this.rand() < NON_HACKER_FAIL_CHANCE;
+          willFail = this.rand() < HACK_FAIL_CHANCE;
         }
         action = { kind, target: t, label: `${kind === 'hack' ? 'Hacking' : 'Forcing'} ${d.name}`, duration: secs * 1000, ax: d.ax, ay: d.ay, range: DOOR_INTERACT_RANGE + 24, willFail };
         break;
@@ -438,7 +444,7 @@ export class Match {
       case 'camera': {
         const c = this.cameras[Number(t.id)];
         if (!c) return;
-        if (p.classId !== 'hacker') return deny('Only a Hacker can disable cameras directly. Try an EMP or the security console.');
+        if (p.classId !== 'monsoon') return deny('Only Monsoon can disable cameras directly. Try an EMP or the security console.');
         if (c.disabledUntil > now) return deny('Camera already offline.');
         const def = this.bank.cameras[c.id];
         if (dist(p.x, p.y, def.x, def.y) > CAMERA_INTERACT_RANGE) return deny('Too far away.');
@@ -447,16 +453,16 @@ export class Match {
       }
       case 'console': {
         if (dist(p.x, p.y, this.bank.console.x, this.bank.console.y) > CONSOLE_RANGE) return deny('Too far away.');
-        const hacker = p.classId === 'hacker';
+        const expert = p.classId === 'monsoon';
         action = {
           kind: 'console',
           target: t,
           label: 'Hacking security console',
-          duration: (hacker ? CONSOLE_HACK_SECONDS / 2 : CONSOLE_HACK_SECONDS) * 1000,
+          duration: (expert ? CONSOLE_HACK_SECONDS / 2 : CONSOLE_HACK_SECONDS) * 1000,
           ax: this.bank.console.x,
           ay: this.bank.console.y,
           range: CONSOLE_RANGE + 16,
-          willFail: !hacker && this.rand() < NON_HACKER_FAIL_CHANCE,
+          willFail: !expert && this.rand() < HACK_FAIL_CHANCE,
         };
         break;
       }
@@ -487,18 +493,21 @@ export class Match {
     if (!p || !this.isPlaying() || p.status !== 'active') return;
     if (now < p.abilityReadyAt) return this.hooks.deny(pid, 'Ability recharging.');
     const cls = CLASSES[p.classId];
+    const meltTarget = p.classId === 'kilnheart' ? this.nearestLockedDoor(p.x, p.y, MELTDOWN_RADIUS) : null;
+    if (p.classId === 'kilnheart' && !meltTarget) return this.hooks.deny(pid, 'No closed security door in range.');
+    const path = p.classId === 'tiltstrike' ? this.firePinball(p, now + cls.ability.duration * 1000) : undefined;
     p.abilityActiveUntil = now + cls.ability.duration * 1000;
     p.abilityReadyAt = now + cls.ability.cooldown * 1000;
-    this.emit({ type: 'ability', playerId: p.id, classId: p.classId, x: Math.round(p.x), y: Math.round(p.y) });
-    if (p.classId === 'hacker') {
-      const n = this.disableElectronics(p.x, p.y, OVERRIDE_RADIUS, now + cls.ability.duration * 1000, p);
-      p.devicesDisabled += n;
-    } else if (p.classId === 'ghost') {
-      for (const g of this.guards) if (g.chasingId === p.id) g.loseTarget();
-    } else if (p.classId === 'tock') {
+    this.emit({ type: 'ability', playerId: p.id, classId: p.classId, x: Math.round(p.x), y: Math.round(p.y), path });
+    if (meltTarget) {
+      this.openDoor(p, meltTarget, true);
+    } else if (p.classId === 'monsoon') {
+      p.devicesDisabled += this.disableElectronics(p.x, p.y, DOWNPOUR_RADIUS, p.abilityActiveUntil, p);
+      for (const g of this.guards) if (dist(g.x, g.y, p.x, p.y) <= DOWNPOUR_PUSH_RADIUS) g.pushFrom(p.x, p.y, DOWNPOUR_PUSH, this.doorState);
+    } else if (p.classId === 'clockburst') {
       this.blink(p);
-    } else if (p.classId === 'bramble') {
-      for (const g of this.guards) if (dist(g.x, g.y, p.x, p.y) <= SNARE_RADIUS) g.root(p.abilityActiveUntil);
+    } else if (p.classId === 'rosebriar') {
+      for (const g of this.guards) if (dist(g.x, g.y, p.x, p.y) <= SNARE_RADIUS) g.hold(p.abilityActiveUntil, 'briar');
     } else if (p.classId === 'paperwing') {
       // Fan out ahead and to both sides, never straight back at the player.
       for (const spread of [0, -2, 2]) {
@@ -506,9 +515,60 @@ export class Match {
         const m = moveCircle(p.x, p.y, Math.cos(a) * FLOCK_DISTANCE, Math.sin(a) * FLOCK_DISTANCE, 6, this.doorState);
         this.placeDecoy(m.x, m.y, p.abilityActiveUntil, FLOCK_LURE_RADIUS);
       }
-    } else if (p.classId === 'foghorn') {
+    } else if (p.classId === 'fogbreaker') {
       this.placeSmoke(p.x, p.y, FOG_RADIUS, p.abilityActiveUntil, now);
     }
+  }
+
+  private nearestLockedDoor(x: number, y: number, radius: number): DoorDef | null {
+    return (
+      this.bank.doors
+        .filter((d) => d.kind === 'security' && !this.doorEffective[d.id] && dist(d.ax, d.ay, x, y) <= radius)
+        .sort((a, b) => dist(a.ax, a.ay, x, y) - dist(b.ax, b.ay, x, y))[0] ?? null
+    );
+  }
+
+  /** Trace a ball that reflects off walls until it hits a guard. Returns its route for the clients to animate. */
+  private firePinball(p: SPlayer, stunUntil: number): [number, number][] {
+    const step = 5;
+    const radius = 5;
+    let { x, y } = p;
+    let vx = Math.cos(p.dir) * step;
+    let vy = Math.sin(p.dir) * step;
+    let bounces = 0;
+    const path: [number, number][] = [[Math.round(x), Math.round(y)]];
+    for (let travelled = 0; travelled < PINBALL_RANGE; travelled += step) {
+      const hitX = circleCollides(x + vx, y, radius, this.doorState);
+      const hitY = circleCollides(x, y + vy, radius, this.doorState);
+      if (hitX || hitY || circleCollides(x + vx, y + vy, radius, this.doorState)) {
+        path.push([Math.round(x), Math.round(y)]);
+        if (++bounces > PINBALL_BOUNCES) return path;
+        // An outside corner blocks neither axis alone: send the ball straight back.
+        if (hitX || !hitY) vx = -vx;
+        if (hitY || !hitX) vy = -vy;
+        continue;
+      }
+      x += vx;
+      y += vy;
+      const guard = this.guards.find((g) => dist(g.x, g.y, x, y) < GUARD_RADIUS + radius + 4);
+      if (guard) {
+        guard.hold(stunUntil, 'stun');
+        break;
+      }
+    }
+    path.push([Math.round(x), Math.round(y)]);
+    return path;
+  }
+
+  /** Open a door for good (until security relocks it), with the noise that goes with it. */
+  private openDoor(p: SPlayer, d: DoorDef, forced: boolean) {
+    this.doorOpen[d.id] = true;
+    this.doorEffective[d.id] = true;
+    if (d.kind === 'vault') this.addAlarm(forced ? ALARM.vaultForced : ALARM.vaultHacked);
+    else if (forced) this.addAlarm(ALARM.doorForced);
+    else p.devicesDisabled++;
+    if (forced) for (const g of this.nearestGuards(d.ax, d.ay, d.kind === 'vault' ? 2 : 1, 900)) g.investigate({ x: d.ax, y: d.ay + 40 });
+    this.emit({ type: 'door', doorId: d.id, open: true, by: p.id, forced });
   }
 
   /** Short-range jump. Sweeps like normal movement so it can never pass through walls or doors. */
@@ -556,7 +616,7 @@ export class Match {
         }
       }
       if (!target) return this.hooks.deny(pid, 'No rival in stun range.');
-      if (target.stunImmuneUntil > now || this.sprinting(target, now)) return this.hooks.deny(pid, `${target.name} is immune right now.`);
+      if (target.stunImmuneUntil > now || this.shielded(target, now)) return this.hooks.deny(pid, `${target.name} is immune right now.`);
       p.stunReadyAt = now + STUN_COOLDOWN * 1000;
       p.stunsLanded++;
       target.status = 'stunned';
@@ -776,14 +836,7 @@ export class Match {
           for (const g of this.nearestGuards(d.ax, d.ay, 1, 700)) g.investigate({ x: p.x, y: p.y });
           return;
         }
-        this.doorOpen[d.id] = true;
-        this.doorEffective[d.id] = true;
-        const forced = a.kind === 'force';
-        if (d.kind === 'vault') this.addAlarm(forced ? ALARM.vaultForced : ALARM.vaultHacked);
-        else if (forced) this.addAlarm(ALARM.doorForced);
-        else p.devicesDisabled++;
-        if (forced) for (const g of this.nearestGuards(d.ax, d.ay, d.kind === 'vault' ? 2 : 1, 900)) g.investigate({ x: d.ax, y: d.ay + 40 });
-        this.emit({ type: 'door', doorId: d.id, open: true, by: p.id, forced });
+        this.openDoor(p, d, a.kind === 'force');
         break;
       }
       case 'camera': {
@@ -907,7 +960,7 @@ export class Match {
   }
 
   private arrest(p: SPlayer, now: number) {
-    if (p.status !== 'active') return;
+    if (p.status !== 'active' || this.shielded(p, now)) return;
     p.status = 'detained';
     p.statusUntil = now + DETENTION_SECONDS * 1000;
     p.action = null;
@@ -966,8 +1019,7 @@ export class Match {
       dir: Math.round(p.dir * 100) / 100,
       moving: p.moving,
       status: p.status,
-      invisible: p.classId === 'ghost' && p.abilityActiveUntil > now,
-      sprint: this.sprinting(p, now),
+      shielded: this.shielded(p, now),
       connected: p.connected,
       action: p.action ? { kind: p.action.kind, progress: Math.min(1, (now - p.action.startedAt) / p.action.duration) } : null,
       carried: p.inventory.length,
@@ -1016,8 +1068,7 @@ export class Match {
       action: p.action
         ? { kind: p.action.kind, label: p.action.label, progress: Math.min(1, (now - p.action.startedAt) / p.action.duration), total: p.action.duration / 1000 }
         : null,
-      speed: this.maxSpeed(p, now),
-      reveal: p.classId === 'scout' && p.abilityActiveUntil > now,
+      speed: this.maxSpeed(p),
       everDetected: p.everDetected,
     };
   }

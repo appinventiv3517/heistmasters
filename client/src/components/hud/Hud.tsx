@@ -327,9 +327,20 @@ function Vignettes() {
 function PrepOverlay() {
   const phase = useHud((s) => s.phase);
   const remaining = useHud((s) => s.remaining);
+  const rows = useHud((s) => s.rows);
   if (phase !== 'prep') return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[30%] z-20 flex flex-col items-center">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[9%] z-20 flex flex-col items-center">
+      {/* Comic-panel entrance for every hero in this heist */}
+      <div className="mb-3 flex max-w-5xl flex-wrap justify-center gap-2 px-4">
+        {rows.map((r, i) => (
+          <div key={r.id} className="hero-panel animate-rise" style={{ backgroundColor: hex(CLASSES[r.classId].color), animationDelay: `${i * 120}ms` }}>
+            <ClassPortrait classId={r.classId} size={rows.length > 4 ? 56 : 80} />
+            <div className="mt-1 font-comic text-lg leading-none tracking-wide text-[#07060d]">{CLASSES[r.classId].name}</div>
+            <div className="max-w-[7rem] truncate text-[11px] font-bold text-[#07060d]">{r.name}</div>
+          </div>
+        ))}
+      </div>
       <div className="label">Heist begins in</div>
       <div key={Math.ceil(remaining)} className="animate-pop font-display text-7xl font-bold text-loot text-glow">
         {Math.max(1, Math.ceil(remaining))}

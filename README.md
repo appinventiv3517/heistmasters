@@ -15,7 +15,7 @@ predicts. No paid services, accounts or API keys are needed.
 |---|---|
 | **Rooms** | 6-character room codes, invite links (`/?room=CODE`), public quick-play matchmaking, host settings (2–8 players, 3:00 / 4:30 / 6:00, 3 security levels, public/private), ready states, host kick (banned from rejoining), host migration, duplicate-session protection |
 | **Lobby** | Live player cards, class selection, copy code / copy link / native share, start countdown with roster |
-| **Characters** | Hacker (System Override), Ghost (Vanish), Muscle (Adrenaline), Scout (Recon Pulse), Tock (Skip a Beat), Bramble (Briar Snare), Paperwing (Paper Flock), Orbit (Gravity Well), Foghorn (Fog Bank) – each with stats, perks, ability + cooldown |
+| **Heroes** | Kilnheart (Meltdown), Monsoon (Downpour), Tiltstrike (Multiball), Quiltguard (Pillow Fort), Clockburst (Skip a Beat), Rosebriar (Briar Snare), Paperwing (Paper Flock), Gravitide (Gravity Well), Fogbreaker (Fog Bank) – each with stats, perks, ability + cooldown |
 | **Banks** | Four 64×44-tile banks, chosen by the host (Play Now rooms pick one at random): **First Meridian Reserve** (city bank), **Deepwater Depository** (sea floor), **Starfall Orbital Reserve** (space station) and **The Clockwork Mint** (clock tower). First Meridian has a main entrance, security room (console), central corridor, vault (vault door), server room, storage, laser gallery, deposit boxes, executive offices, teller hall, two patrol corridors, loading dock, underground parking, emergency exit |
 | **Loot** | Cash $500 → Secret Vault Item $12,000 with value, grab time, weight and rarity; bag capacity per class; dropped loot can be picked up by anyone |
 | **Security** | Sweeping cameras with ray-cast vision cones, guards with patrol → investigate → chase → return AI and A* pathfinding, timed laser grids, security console, global 0–100 % alarm with 4 levels and reinforcements |
@@ -134,8 +134,8 @@ tests; it grants no extra power because the server validates everything.
 | Key | Action |
 |---|---|
 | W A S D / arrow keys | Move |
-| E | Interact: steal loot, hack/force doors, disable cameras (Hacker), security console, gadget crates, escape |
-| Q | Class ability |
+| E | Interact: steal loot, hack/force doors, disable cameras (Monsoon), security console, gadget crates, escape |
+| Q | Hero ability |
 | Space | Use the selected gadget |
 | R / 1–3 | Cycle / select gadget |
 | Tab (hold) | Full standings |
@@ -150,8 +150,8 @@ tests; it grants no extra power because the server validates everything.
   main entrance. **Stunned by a rival:** you freeze for 2.5 s and drop 40 % of your loot.
 - **Alarm** rises when cameras or guards spot you, doors are forced, hacks fail or lasers are tripped.
   At 25 / 50 / 75 % guards get faster and more perceptive; Lockdown (75 %) calls reinforcements.
-- **Doors:** Hackers crack electronic doors quietly (never fail). Muscle forces them fast but loudly.
-  Everyone else risks a 30 % hack failure. The vault always needs forcing unless you're a Hacker.
+- **Doors:** Monsoon cracks electronic doors quietly (never fails). Kilnheart forces them fast but loudly.
+  Everyone else risks a 30 % hack failure. The vault always needs forcing unless you're Monsoon.
 - **Winner:** highest secured value → most total loot collected → earliest extraction.
 
 ## Architecture notes

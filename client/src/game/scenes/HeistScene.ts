@@ -6,7 +6,9 @@ import {
   CAMERA_RANGE,
   BLINK_DISTANCE,
   CLASSES,
+  DOWNPOUR_RADIUS,
   FOG_RADIUS,
+  MELTDOWN_RADIUS,
   GRAVITY_COLLECT_MULT,
   SNARE_RADIUS,
   extractionRect,
@@ -53,18 +55,28 @@ interface Candidate {
 }
 
 /** Radius of the ring drawn when an ability fires. */
-const ABILITY_RING: Record<ClassId, number> = { hacker: 260, ghost: 80, muscle: 80, scout: 600, tock: 50, bramble: SNARE_RADIUS, paperwing: 120, orbit: 90, foghorn: FOG_RADIUS };
+const ABILITY_RING: Record<ClassId, number> = {
+  kilnheart: MELTDOWN_RADIUS,
+  monsoon: DOWNPOUR_RADIUS,
+  tiltstrike: 40,
+  quiltguard: 60,
+  clockburst: 50,
+  rosebriar: SNARE_RADIUS,
+  paperwing: 120,
+  gravitide: 90,
+  fogbreaker: FOG_RADIUS,
+};
 /** Sound-effect word for each ability in the comic style. */
 const ABILITY_WORD: Record<ClassId, string> = {
-  hacker: 'BZZZT!',
-  ghost: 'POOF!',
-  muscle: 'VROOM!',
-  scout: 'PING!',
-  tock: 'TICK!',
-  bramble: 'SNAG!',
+  kilnheart: 'SIZZLE!',
+  monsoon: 'WHOOSH!',
+  tiltstrike: 'PING!',
+  quiltguard: 'FLOOMP!',
+  clockburst: 'TICK!',
+  rosebriar: 'SNAG!',
   paperwing: 'FLUTTER!',
-  orbit: 'WOMP!',
-  foghorn: 'HOOONK!',
+  gravitide: 'WOMP!',
+  fogbreaker: 'HOOONK!',
 };
 const CAMERA_INTERACT = 78;
 const DOOR_INTERACT = 64;
@@ -352,10 +364,11 @@ export class HeistScene extends Phaser.Scene {
         }
         case 'ability': {
           const c = CLASSES[e.classId].color;
-          this.fx.ring(e.x, e.y, c, ABILITY_RING[e.classId], e.classId === 'scout' ? 1200 : 700, 5);
+          this.fx.ring(e.x, e.y, c, ABILITY_RING[e.classId], 700, 5);
           this.fx.pow(e.x, e.y - 48, ABILITY_WORD[e.classId], c, 28);
-          if (e.classId === 'ghost' || e.classId === 'paperwing' || e.classId === 'bramble') this.fx.burst(e.x, e.y, c, 30, 120);
-          if (e.classId === 'tock') {
+          if (e.classId === 'monsoon' || e.classId === 'kilnheart' || e.classId === 'paperwing' || e.classId === 'rosebriar') this.fx.burst(e.x, e.y, c, 30, 120);
+          if (e.path) this.fx.pinball(e.path, c);
+          if (e.classId === 'clockburst') {
             // Sparks where they left; the next snapshot shows where they landed.
             this.fx.burst(e.x, e.y, c, 22, 140);
             if (e.playerId === you) {
@@ -407,7 +420,7 @@ export class HeistScene extends Phaser.Scene {
           this.fx.burst(e.x, e.y, 0xff3b5c, 14, 100);
           if (e.playerId === you) {
             audio.play('deny');
-            hud.pushFeed('Hack failed – the alarm went up. Try again or bring a Hacker.', 'danger');
+            hud.pushFeed('Hack failed – the alarm went up. Try again or bring Monsoon.', 'danger');
           } else hud.pushFeed(`${this.name(e.playerId)} botched a hack`, 'info');
           break;
         case 'cameras_disabled':
@@ -561,7 +574,6 @@ export class HeistScene extends Phaser.Scene {
         this.guardViews.set(g.id, v);
       }
       v.update(g, delta, time);
-      v.setRevealed(self.reveal);
     }
 
     this.drawWorldDynamics(time, sample.cameraAngles);
@@ -680,7 +692,7 @@ export class HeistScene extends Phaser.Scene {
       const gy = gv.container.y;
       const rot = gv.body.rotation;
       const chasing = gv.icon.text === '!';
-      if (gv.rooted) continue; // snared guards see nothing
+      if (gv.held) continue; // held guards see nothing
       cone(gx, gy, rot, chasing ? Math.PI * 0.6 : GUARD.visionFov, GUARD.visionRange * (1 + 0.08 * level), chasing ? 0xff3b5c : 0xfff3b0, chasing ? 0.12 : 0.06);
     }
 
@@ -741,20 +753,18 @@ export class HeistScene extends Phaser.Scene {
   private drawDarkness(time: number) {
     const self = this.client.self;
     const spectating = self.status === 'extracted' || self.status === 'left';
-    const scout = this.client.players.get(this.client.you)?.classId === 'scout';
-    const reveal = self.reveal;
-    // Scout passively sees valuable loot through the dark.
+    const keenEyes = this.client.players.get(this.client.you)?.classId === 'tiltstrike';
+    // Tiltstrike sees valuable loot through the dark.
     for (const v of this.lootViews.values()) {
-      const highlight = reveal || (scout && LOOT[v.item.type].value >= 1000);
+      const highlight = keenEyes && LOOT[v.item.type].value >= 1000;
       v.img.setDepth(highlight ? 52 : 10);
       v.glow?.setDepth(highlight ? 51 : 9);
     }
     const rt = this.darkness;
     rt.clear();
     if (spectating) return;
-    const alpha = reveal ? 0.25 : 0.62;
-    rt.fill(0x02040a, alpha);
-    const radius = (scout ? 400 : 330) * (1 + Math.sin(time / 900) * 0.015);
+    rt.fill(0x02040a, 0.62);
+    const radius = (keenEyes ? 400 : 330) * (1 + Math.sin(time / 900) * 0.015);
     this.lightImg.setDisplaySize(radius * 2, radius * 2);
     rt.erase(this.lightImg, this.me.x, this.me.y);
   }
@@ -775,7 +785,7 @@ export class HeistScene extends Phaser.Scene {
       const d = D(l.x, l.y);
       if (d > INTERACT_RANGE) continue;
       const def = LOOT[l.type];
-      const secs = def.collectSeconds / (info.classId === 'orbit' && self.abilityActiveUntil > now ? GRAVITY_COLLECT_MULT : 1);
+      const secs = def.collectSeconds / (info.classId === 'gravitide' && self.abilityActiveUntil > now ? GRAVITY_COLLECT_MULT : 1);
       const fits = self.weight + def.weight <= self.capacity;
       out.push({
         target: { kind: 'loot', id: l.id },
@@ -802,10 +812,10 @@ export class HeistScene extends Phaser.Scene {
       let verb = 'Hack';
       let secs = vault ? 8 : 3.5;
       let sub = '';
-      if (info.classId === 'hacker') {
+      if (info.classId === 'monsoon') {
         secs /= cls.hackSpeed;
         sub = vault ? 'Quiet hack – small alarm bump' : 'Quiet hack – never fails';
-      } else if (info.classId === 'muscle' || vault) {
+      } else if (info.classId === 'kilnheart' || vault) {
         verb = 'Force';
         secs = (vault ? 7 : 4) / cls.forceSpeed;
         sub = 'Loud – raises the alarm and draws guards';
@@ -816,11 +826,11 @@ export class HeistScene extends Phaser.Scene {
       const def = this.bank.cameras[c.id];
       const d = D(def.x, def.y);
       if (d > CAMERA_INTERACT || c.disabled) return;
-      const hacker = info.classId === 'hacker';
+      const expert = info.classId === 'monsoon';
       out.push({
         target: { kind: 'camera', id: c.id },
         d: d + 15,
-        prompt: { key: `cam${c.id}`, text: 'Disable camera · 1s', sub: hacker ? 'Offline for 20s' : 'Only Hackers can disable cameras directly', ok: hacker },
+        prompt: { key: `cam${c.id}`, text: 'Disable camera · 1s', sub: expert ? 'Offline for 20s' : 'Only Monsoon can disable cameras directly', ok: expert },
       });
     });
     {
@@ -831,8 +841,8 @@ export class HeistScene extends Phaser.Scene {
           d,
           prompt: {
             key: 'console',
-            text: `Hack security console · ${info.classId === 'hacker' ? 2 : 4}s`,
-            sub: info.classId === 'hacker' ? 'All cameras offline for 25s' : 'All cameras offline for 25s · 30% fail chance',
+            text: `Hack security console · ${info.classId === 'monsoon' ? 2 : 4}s`,
+            sub: info.classId === 'monsoon' ? 'All cameras offline for 25s' : 'All cameras offline for 25s · 30% fail chance',
             ok: true,
           },
         });

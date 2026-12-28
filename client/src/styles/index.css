@@ -100,6 +100,15 @@ body {
   -webkit-text-stroke: 0.16em #07060d;
   paint-order: stroke fill;
 }
+.hero-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 8px;
+  border: 3px solid #07060d;
+  box-shadow: 4px 4px 0 #07060d;
+  text-align: center;
+}
 .comic-caption {
   margin-top: 0.9rem;
   transform: rotate(-1deg);

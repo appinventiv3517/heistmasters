@@ -86,8 +86,7 @@ export interface PlayerNet {
   dir: number;
   moving: boolean;
   status: PlayerStatus;
-  invisible: boolean;
-  sprint: boolean;
+  shielded: boolean; // Pillow Fort active
   connected: boolean;
   action: { kind: ActionKind; progress: number } | null;
   carried: number; // number of items in bag (public)
@@ -95,6 +94,8 @@ export interface PlayerNet {
 }
 
 export type GuardState = 'patrol' | 'investigate' | 'chase' | 'return';
+/** Why a guard is out of action. */
+export type GuardHold = 'briar' | 'stun';
 export interface GuardNet {
   id: number;
   x: number;
@@ -102,7 +103,7 @@ export interface GuardNet {
   dir: number;
   state: GuardState;
   alert: number; // 0..1 suspicion
-  rooted?: boolean; // held in place by Bramble
+  held?: GuardHold; // cannot move, see or arrest
 }
 
 export interface CameraNet {
@@ -165,7 +166,6 @@ export interface SelfState {
   statusUntil: number;
   action: { kind: ActionKind; label: string; progress: number; total: number } | null;
   speed: number; // current max movement speed (px/s) for client prediction
-  reveal: boolean; // scout recon pulse active
   everDetected: boolean;
 }
 
@@ -193,7 +193,7 @@ export type GameEvent =
   | { type: 'released'; playerId: string }
   | { type: 'stunned'; playerId: string; by: string; x: number; y: number; fromX: number; fromY: number; lostValue: number }
   | { type: 'gadget'; playerId: string; gadget: GadgetType; x: number; y: number }
-  | { type: 'ability'; playerId: string; classId: ClassId; x: number; y: number }
+  | { type: 'ability'; playerId: string; classId: ClassId; x: number; y: number; /** pinball route, world points */ path?: [number, number][] }
   | { type: 'extracted'; playerId: string; value: number; zone: string }
   | { type: 'door'; doorId: number; open: boolean; by: string | null; forced: boolean }
   | { type: 'phase'; phase: Phase }

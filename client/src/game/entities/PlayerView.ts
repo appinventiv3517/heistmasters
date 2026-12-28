@@ -32,7 +32,7 @@ export class PlayerView {
       this.ring.lineStyle(1, 0xffffff, 0.6);
       this.ring.strokeCircle(0, 0, 21);
     }
-    this.body = scene.add.image(0, 0, `thief_${info.classId}_0`);
+    this.body = scene.add.image(0, 0, `hero_${info.classId}_0`);
     this.progress = scene.add.graphics();
     this.name = scene.add
       .text(0, -32, info.name, {
@@ -70,7 +70,7 @@ export class PlayerView {
 
     // Walk cycle
     if (moving && p.status === 'active') {
-      this.frameTimer += delta * (p.sprint ? 1.7 : 1);
+      this.frameTimer += delta;
       if (this.frameTimer > 130) {
         this.frameTimer = 0;
         this.frame = this.frame === 1 ? 2 : 1;
@@ -78,16 +78,13 @@ export class PlayerView {
     } else {
       this.frame = 0;
     }
-    this.body.setTexture(`thief_${this.classId}_${this.frame}`);
+    this.body.setTexture(`hero_${this.classId}_${this.frame}`);
     this.body.setRotation(dir);
     const bob = moving ? 1 + Math.sin(time / 70) * 0.035 : 1 + Math.sin(time / 500) * 0.015;
     this.body.setScale(bob);
 
-    // Visibility (Ghost vanish)
-    const alpha = p.invisible ? (this.isSelf ? 0.45 : 0.14 + Math.abs(Math.sin(time / 180)) * 0.08) : p.connected ? 1 : 0.5;
-    this.body.setAlpha(alpha);
-    this.ring.setAlpha(p.invisible && !this.isSelf ? 0.1 : 1);
-    this.name.setAlpha(p.invisible && !this.isSelf ? 0.25 : 1);
+    this.body.setAlpha(p.connected ? 1 : 0.5);
+    this.ring.setAlpha(1);
 
     // Status text
     let st = label ?? '';
@@ -102,9 +99,6 @@ export class PlayerView {
     } else if (p.status === 'stunned') {
       st = 'STUNNED';
       color = '#fde047';
-    } else if (p.sprint) {
-      st = '⚡';
-      color = '#ff8a3d';
     }
     if (this.status.text !== st) this.status.setText(st);
     this.status.setColor(color);
@@ -129,6 +123,17 @@ export class PlayerView {
       this.progress.beginPath();
       this.progress.arc(0, 0, 25, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.action.progress, false);
       this.progress.strokePath();
+    }
+    // Pillow Fort: a ring of puffy patchwork cushions
+    if (p.shielded) {
+      const quilt = [0xc4a1ff, 0xffd37a, 0x7fd8be, 0xff9eb5];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + time / 1400;
+        this.progress.fillStyle(0x07060d, 1);
+        this.progress.fillCircle(Math.cos(a) * 25, Math.sin(a) * 25, 10.5);
+        this.progress.fillStyle(quilt[i % 4], 1);
+        this.progress.fillCircle(Math.cos(a) * 25, Math.sin(a) * 25, 8.5);
+      }
     }
     // Bag indicator
     if (p.carried > 0) {

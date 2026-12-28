@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANK_IDS, BANKS, BLINK_DISTANCE, dist, extractionRect, LOOT, SNARE_RADIUS } from '@heist/shared';
+import { BANK_IDS, BANKS, BLINK_DISTANCE, circleCollides, dist, extractionRect, LOOT, SNARE_RADIUS, type ClassId } from '@heist/shared';
 import { interactAndWait, makeMatch, walkTo } from './helpers';
 
 const { doors: DOORS, extractions: EXTRACTIONS, console: SECURITY_CONSOLE } = BANKS.meridian;
@@ -81,7 +81,7 @@ describe('match simulation', () => {
 
   it('respects carrying capacity', () => {
     const ctx = makeMatch(2, { guards: false });
-    const p = ctx.match.players.get('p0')!; // hacker, capacity 10
+    const p = ctx.match.players.get('p0')!; // Monsoon, capacity 10
     p.weight = 9;
     const loot = nearestLoot(ctx, 'p0', (t) => t === 'gold' || t === 'diamond');
     p.x = loot.x;
@@ -91,28 +91,28 @@ describe('match simulation', () => {
     expect(ctx.log.denied.some((d) => d.includes('Bag full'))).toBe(true);
   });
 
-  it('hacker opens a security door; stun makes a rival drop loot', () => {
+  it('Monsoon opens a security door; stun makes a rival drop loot', () => {
     const ctx = makeMatch(2, { guards: false });
-    const hacker = ctx.match.players.get('p0')!;
+    const monsoon = ctx.match.players.get('p0')!;
     const door = DOORS.find((d) => d.key === 'server')!;
     expect(walkTo(ctx, 'p0', door.ax, door.ay + 40, 60)).toBe(true);
     interactAndWait(ctx, 'p0', { kind: 'door', id: door.id }, 2);
     expect(ctx.log.events.some((e) => e.type === 'door' && e.doorId === door.id && e.open)).toBe(true);
 
-    const muscle = ctx.match.players.get('p1')!;
-    muscle.inventory = [{ id: 999, type: 'gold' }];
-    muscle.weight = 3;
-    muscle.x = hacker.x + 40;
-    muscle.y = hacker.y;
-    hacker.gadgets = ['stun'];
+    const kilnheart = ctx.match.players.get('p1')!;
+    kilnheart.inventory = [{ id: 999, type: 'gold' }];
+    kilnheart.weight = 3;
+    kilnheart.x = monsoon.x + 40;
+    kilnheart.y = monsoon.y;
+    monsoon.gadgets = ['stun'];
     ctx.match.handleGadget('p0', 0, ctx.clock.now);
-    expect(muscle.status).toBe('stunned');
-    expect(muscle.inventory).toHaveLength(0);
+    expect(kilnheart.status).toBe('stunned');
+    expect(kilnheart.inventory).toHaveLength(0);
     expect(ctx.match.debugLoot().some((l) => l.dropped && l.type === 'gold')).toBe(true);
-    expect(hacker.stunsLanded).toBe(1);
+    expect(monsoon.stunsLanded).toBe(1);
   });
 
-  it('security console disables every camera for a hacker', () => {
+  it('security console disables every camera for Monsoon', () => {
     const ctx = makeMatch(2, { guards: false });
     expect(walkTo(ctx, 'p0', SECURITY_CONSOLE.x, SECURITY_CONSOLE.y + 40, 60)).toBe(true);
     interactAndWait(ctx, 'p0', { kind: 'console' }, 2.2);
@@ -152,15 +152,15 @@ describe('match simulation', () => {
 });
 
 describe('hero abilities', () => {
-  const arm = (classId: 'tock' | 'bramble' | 'paperwing' | 'orbit' | 'foghorn') => {
-    const ctx = makeMatch(2, { guards: true, classes: [classId, 'scout'] });
+  const arm = (classId: ClassId) => {
+    const ctx = makeMatch(2, { guards: true, classes: [classId, 'tiltstrike'] });
     const p = ctx.match.players.get('p0')!;
     p.abilityReadyAt = 0;
     return { ctx, p, use: () => ctx.match.handleAbility('p0', ctx.clock.now) };
   };
 
-  it('Tock jumps ahead but never through a wall', () => {
-    const { ctx, p, use } = arm('tock');
+  it('Clockburst jumps ahead but never through a wall', () => {
+    const { ctx, p, use } = arm('clockburst');
     const x = p.x;
     const tp = p.tp;
     p.dir = 0;
@@ -174,20 +174,20 @@ describe('hero abilities', () => {
     ctx.clock.tick();
   });
 
-  it('Bramble holds nearby guards still, then they recover', () => {
-    const { ctx, p, use } = arm('bramble');
+  it('Rosebriar holds nearby guards still, then they recover', () => {
+    const { ctx, p, use } = arm('rosebriar');
     const near = ctx.match.debugGuards()[0];
     p.x = near.x + SNARE_RADIUS - 20;
     p.y = near.y;
     use();
     const at = { x: near.x, y: near.y };
     for (let i = 0; i < 60; i++) ctx.clock.tick();
-    expect(near.toNet().rooted).toBe(true);
+    expect(near.toNet().held).toBe('briar');
     expect({ x: near.x, y: near.y }).toEqual(at);
     p.x = 32 * 32;
     p.y = 40 * 32;
     for (let i = 0; i < 120; i++) ctx.clock.tick();
-    expect(near.toNet().rooted).toBeUndefined();
+    expect(near.toNet().held).toBeUndefined();
     expect(dist(near.x, near.y, at.x, at.y)).toBeGreaterThan(5);
   });
 
@@ -201,8 +201,8 @@ describe('hero abilities', () => {
     expect(g.state).toBe('investigate');
   });
 
-  it('Orbit collects three times faster while Gravity Well is active', () => {
-    const { ctx, p, use } = arm('orbit');
+  it('Gravitide collects three times faster while Gravity Well is active', () => {
+    const { ctx, p, use } = arm('gravitide');
     const loot = nearestLoot(ctx, 'p0');
     p.x = loot.x;
     p.y = loot.y;
@@ -213,13 +213,108 @@ describe('hero abilities', () => {
     expect(p.action!.duration).toBeCloseTo(normal / 3);
   });
 
-  it('Foghorn hides everyone inside the fog', () => {
-    const { ctx, p, use } = arm('foghorn');
+  it('Fogbreaker hides everyone inside the fog', () => {
+    const { ctx, p, use } = arm('fogbreaker');
     const other = ctx.match.players.get('p1')!;
     expect(ctx.match.isHidden(other, ctx.clock.now)).toBe(false);
     use();
     expect(ctx.match.isHidden(p, ctx.clock.now)).toBe(true);
     expect(ctx.match.isHidden(other, ctx.clock.now)).toBe(true);
+  });
+});
+
+describe('new hero powers', () => {
+  const arm = (classId: ClassId) => {
+    const ctx = makeMatch(2, { guards: true, classes: [classId, 'tiltstrike'] });
+    const p = ctx.match.players.get('p0')!;
+    p.abilityReadyAt = 0;
+    return { ctx, p, use: () => ctx.match.handleAbility('p0', ctx.clock.now) };
+  };
+
+  it('Kilnheart melts a security door, never the vault, and keeps the charge if none is near', () => {
+    const { ctx, p, use } = arm('kilnheart');
+    use();
+    expect(p.abilityReadyAt).toBe(0);
+    const vault = DOORS.find((d) => d.kind === 'vault')!;
+    p.x = vault.ax;
+    p.y = vault.ay + 40;
+    use();
+    expect((ctx.match as any).doorEffective[vault.id]).toBe(false);
+    const door = DOORS.find((d) => d.kind === 'security')!;
+    p.x = door.ax;
+    p.y = door.ay + 60;
+    const alarm = ctx.match.alarm;
+    use();
+    expect((ctx.match as any).doorEffective[door.id]).toBe(true);
+    expect(ctx.match.alarm).toBeGreaterThan(alarm);
+    expect(p.abilityReadyAt).toBeGreaterThan(ctx.clock.now);
+  });
+
+  it('Monsoon blows guards back and knocks out electronics', () => {
+    const { ctx, p, use } = arm('monsoon');
+    const g = ctx.match.debugGuards()[0];
+    p.x = g.x - 60;
+    p.y = g.y;
+    const before = dist(g.x, g.y, p.x, p.y);
+    use();
+    expect(dist(g.x, g.y, p.x, p.y)).toBeGreaterThan(before + 60);
+    expect(p.devicesDisabled).toBeGreaterThan(0);
+  });
+
+  it('only Monsoon can switch off a camera by hand', () => {
+    const { ctx, p } = arm('monsoon');
+    const cam = BANKS.meridian.cameras[0];
+    const rival = ctx.match.players.get('p1')!;
+    for (const who of [p, rival]) {
+      who.x = cam.x;
+      who.y = cam.y + 40;
+    }
+    ctx.match.handleInteract('p1', { kind: 'camera', id: 0 }, ctx.clock.now);
+    expect(rival.action).toBeNull();
+    ctx.match.handleInteract('p0', { kind: 'camera', id: 0 }, ctx.clock.now);
+    expect(p.action?.kind).toBe('camera');
+  });
+
+  it('Tiltstrike stuns the first guard hit, and the ball stays inside the walls', () => {
+    const { ctx, p, use } = arm('tiltstrike');
+    const g = ctx.match.debugGuards()[0];
+    p.x = g.x + 120;
+    p.y = g.y;
+    p.dir = Math.PI;
+    use();
+    expect(g.toNet().held).toBe('stun');
+    // Many angles from the lobby: every bounce point must be on open floor.
+    const state = (ctx.match as any).doorState;
+    p.x = 31 * 32;
+    p.y = 40 * 32;
+    for (let i = 0; i < 48; i++) {
+      p.abilityReadyAt = 0;
+      p.dir = (i / 48) * Math.PI * 2;
+      use();
+    }
+    const shots = (ctx.match as any).pending.filter((e: any) => e.type === 'ability');
+    expect(shots).toHaveLength(49);
+    for (const s of shots) for (const [x, y] of s.path) expect(circleCollides(x, y, 3, state)).toBe(false);
+  });
+
+  it('Quiltguard cannot be arrested or stunned inside the fort', () => {
+    const { ctx, p, use } = arm('quiltguard');
+    const g = ctx.match.debugGuards()[0];
+    p.x = g.x + 20;
+    p.y = g.y;
+    use();
+    const rival = ctx.match.players.get('p1')!;
+    rival.x = p.x + 40;
+    rival.y = p.y;
+    rival.gadgets = ['stun'];
+    ctx.match.handleGadget('p1', 0, ctx.clock.now);
+    rival.x = 32 * 32;
+    rival.y = 40 * 32;
+    for (let i = 0; i < 70; i++) ctx.clock.tick();
+    expect(p.status).toBe('active');
+    expect(p.timesCaught).toBe(0);
+    for (let i = 0; i < 100 && p.timesCaught === 0; i++) ctx.clock.tick();
+    expect(p.timesCaught).toBe(1);
   });
 });
 

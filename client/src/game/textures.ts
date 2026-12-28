@@ -6,8 +6,6 @@ import { CLASSES, LOOT, type ClassId, type LootType } from '@heist/shared';
 
 type G = Phaser.GameObjects.Graphics;
 
-const SKIN = [0xf1c27d, 0xc68642, 0x8d5524, 0xe0ac69];
-
 function drawFeet(g: G, frame: number, color: number) {
   const off = frame === 1 ? 5 : frame === 2 ? -5 : 0;
   g.fillStyle(color, 1);
@@ -15,178 +13,175 @@ function drawFeet(g: G, frame: number, color: number) {
   g.fillEllipse(24 - off, 31, 10, 6);
 }
 
-/** Top-down character facing east (+x). 48×48 canvas, centred at 24,24. */
-function drawThief(g: G, cls: ClassId, frame: number) {
-  const c = CLASSES[cls].color;
-  // shadow
-  g.fillStyle(0x000000, 0.35);
-  g.fillEllipse(24, 27, 30, 26);
-  drawFeet(g, frame, 0x111318);
-  const bodyDark = 0x1a1f2c;
-  // torso / shoulders
-  if (cls === 'muscle') {
-    g.fillStyle(bodyDark, 1);
-    g.fillRoundedRect(12, 9, 20, 30, 9);
-    g.fillStyle(c, 1);
-    g.fillRoundedRect(14, 11, 16, 26, 7);
-    g.fillStyle(0x0d0f15, 0.5);
-    g.fillRect(19, 12, 3, 24);
-    // arms
-    g.fillStyle(SKIN[1], 1);
-    g.fillCircle(30, 10, 5);
-    g.fillCircle(30, 38, 5);
-  } else {
-    g.fillStyle(bodyDark, 1);
-    g.fillRoundedRect(14, 11, 17, 26, 8);
-    g.fillStyle(cls === 'ghost' ? 0x2a2140 : 0x232a3b, 1);
-    g.fillRoundedRect(15, 12, 15, 24, 7);
-    g.fillStyle(c, 1);
-    g.fillRect(15, 22, 15, 4); // belt / stripe
-    g.fillStyle(0x10131b, 1);
-    g.fillCircle(29, 13, 4);
-    g.fillCircle(29, 35, 4);
-  }
-  // backpack (loot bag)
-  g.fillStyle(0x3a2f22, 1);
-  g.fillRoundedRect(8, 15, 9, 18, 4);
-  g.fillStyle(0x5b4933, 1);
-  g.fillRect(9, 19, 7, 2);
-  // head
-  if (cls === 'ghost') {
-    g.fillStyle(0x1b1430, 1);
-    g.fillCircle(25, 24, 9);
-    g.fillStyle(c, 0.9);
-    g.fillEllipse(30, 24, 5, 10); // glowing mask slit
-    g.fillStyle(0xffffff, 0.8);
-    g.fillRect(31, 21, 2, 2);
-    g.fillRect(31, 26, 2, 2);
-  } else {
-    g.fillStyle(SKIN[cls === 'hacker' ? 0 : cls === 'scout' ? 3 : 2], 1);
-    g.fillCircle(25, 24, 8);
-    if (cls === 'hacker') {
-      g.fillStyle(0x0d0f15, 1);
-      g.fillCircle(23, 24, 8); // hood
-      g.fillStyle(c, 1);
-      g.fillRoundedRect(27, 19, 5, 10, 2); // visor
-      g.fillStyle(0x0d0f15, 1);
-      g.fillCircle(24, 15, 3); // headset
-      g.fillCircle(24, 33, 3);
-    } else if (cls === 'muscle') {
-      g.fillStyle(0x0d0f15, 1);
-      g.fillRect(25, 18, 7, 3); // balaclava band
-      g.fillStyle(c, 1);
-      g.fillRect(22, 16, 4, 16); // beanie stripe
-    } else {
-      // scout cap + goggles
-      g.fillStyle(c, 1);
-      g.fillCircle(23, 24, 7);
-      g.fillRoundedRect(27, 18, 8, 12, 4); // brim
-      g.fillStyle(0xe8f6ff, 1);
-      g.fillCircle(29, 20, 2.2);
-      g.fillCircle(29, 28, 2.2);
-    }
-  }
+/** Cape streaming out behind the hero; it sways with the walk cycle. */
+function drawCape(g: G, frame: number, color: number, lining: number) {
+  const f = frame === 1 ? 3 : frame === 2 ? -3 : 0;
+  g.fillStyle(color, 1);
+  g.fillPoints([[25, 11], [10, 8 + f], [2, 14 + f], [5, 20 + f], [1, 25 + f], [5, 30 + f], [2, 36 + f], [10, 41 + f], [25, 37]].map(([x, y]) => ({ x, y })), true);
+  g.lineStyle(2, lining, 1);
+  g.lineBetween(22, 17, 7, 17 + f);
+  g.lineBetween(22, 31, 7, 33 + f);
 }
 
-/** Heroes with their own silhouette. Same 48×48 canvas, facing east. */
+/** Broad heroic shoulders with gauntlets. */
+function drawShoulders(g: G, suit: number, trim: number, glove: number, width = 17) {
+  g.fillStyle(suit, 1);
+  g.fillRoundedRect(16, 24 - width, 15, width * 2, 8);
+  g.fillStyle(trim, 1);
+  g.fillCircle(23, 25 - width, 5.5);
+  g.fillCircle(23, 23 + width, 5.5);
+  g.fillStyle(glove, 1);
+  g.fillCircle(32, 27 - width, 4.5);
+  g.fillCircle(32, 21 + width, 4.5);
+}
+
+/** Top-down heroes facing east (+x). 48×48 canvas, centred at 24,24. */
 function drawHero(g: G, cls: ClassId, frame: number) {
   const c = CLASSES[cls].color;
-  const px = (pts: [number, number][]) => g.fillPoints(pts.map(([x, y]) => ({ x, y })), true);
+  const poly = (pts: [number, number][]) => g.fillPoints(pts.map(([x, y]) => ({ x, y })), true);
   g.fillStyle(0x000000, 0.35);
-  g.fillEllipse(24, 27, 32, 28);
+  g.fillEllipse(24, 27, 34, 30);
   drawFeet(g, frame, 0x111318);
-  if (cls === 'tock') {
-    // Round brass body with a wind-up key on the back and a clock for a face.
-    g.fillStyle(0x7a4a1e, 1);
-    g.fillRoundedRect(2, 21, 9, 6, 2);
-    g.fillCircle(3, 19, 4);
-    g.fillCircle(3, 29, 4);
-    g.fillStyle(0x2d6f6a, 1);
-    g.fillCircle(21, 24, 14);
-    g.fillStyle(c, 1);
-    g.fillCircle(28, 11, 4);
-    g.fillCircle(28, 37, 4);
-    g.fillCircle(26, 24, 10);
-    g.fillStyle(0xfff6df, 1);
-    g.fillCircle(26, 24, 7.5);
-    g.lineStyle(2, 0x3a2418, 1);
-    const a = frame * 1.4;
-    g.lineBetween(26, 24, 26 + Math.cos(a) * 6, 24 + Math.sin(a) * 6);
-    g.lineBetween(26, 24, 30, 24);
-  } else if (cls === 'bramble') {
-    // Leaf cape and a rose in full bloom as the mask.
-    for (let i = 0; i < 5; i++) {
-      const a = Math.PI * (0.62 + i * 0.19);
-      g.fillStyle(i % 2 ? 0x2f6f3f : 0x3f8f4f, 1);
-      g.fillEllipse(20 + Math.cos(a) * 9, 24 + Math.sin(a) * 11, 16, 12);
+  switch (cls) {
+    case 'kilnheart':
+      // Clay body with fire showing through the cracks, chimney crown on top.
+      drawShoulders(g, 0x9c4a2c, 0x2b6f8f, 0x6e3220, 18);
+      g.lineStyle(2, 0xffc247, 1);
+      g.lineBetween(18, 10, 25, 15);
+      g.lineBetween(18, 38, 25, 33);
+      g.fillStyle(0xb65a36, 1);
+      g.fillCircle(25, 24, 10);
+      g.fillStyle(0x4a2016, 1);
+      g.fillCircle(24, 24, 7);
+      g.fillStyle(c, 1);
+      g.fillCircle(24, 24, 5.5);
+      g.fillStyle(0xffe27a, 1);
+      g.fillCircle(24, 24, frame ? 3.4 : 2.6);
+      break;
+    case 'monsoon': {
+      // Ribbon sleeves whipping round, wide lime rain hat.
+      const f = frame === 1 ? 4 : frame === 2 ? -4 : 0;
+      g.lineStyle(4, 0x5eead4, 1);
+      g.lineBetween(26, 9, 8, 5 + f);
+      g.lineBetween(26, 39, 8, 43 + f);
+      drawCape(g, frame, 0x3b2a8c, 0x6d5bd0);
+      drawShoulders(g, 0x4c38b0, 0x3b2a8c, 0x5eead4, 15);
+      g.fillStyle(c, 1);
+      g.fillCircle(25, 24, 10.5);
+      g.lineStyle(2, 0x5f8f12, 1);
+      g.strokeCircle(25, 24, 6.5);
+      g.lineBetween(25, 24, 25 + Math.cos(frame * 2) * 6, 24 + Math.sin(frame * 2) * 6);
+      break;
     }
-    g.fillStyle(0x5a3a28, 1);
-    g.fillCircle(30, 11, 4);
-    g.fillCircle(30, 37, 4);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      g.fillStyle(i % 2 ? c : 0xd94f8a, 1);
-      g.fillCircle(26 + Math.cos(a) * 6, 24 + Math.sin(a) * 6, 5);
+    case 'tiltstrike':
+      // Chrome jacket, bumper gauntlets, glass dome with a pinball inside.
+      drawShoulders(g, 0xaebccd, 0xff3ea5, 0xff3ea5, 16);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(32, 11, 2);
+      g.fillCircle(32, 37, 2);
+      g.fillStyle(0x3b1d63, 1);
+      g.fillCircle(25, 24, 10);
+      g.fillStyle(c, 1);
+      g.fillCircle(25, 24, 8);
+      g.fillStyle(0xf4f8ff, 1);
+      g.fillCircle(27 - (frame === 1 ? 3 : 0), 24 + (frame === 2 ? 3 : 0), 3.5);
+      break;
+    case 'quiltguard': {
+      // Big soft body of mismatched patches.
+      const patch = [0xc4a1ff, 0xffd37a, 0x7fd8be, 0xff9eb5];
+      drawShoulders(g, 0x8f6fd1, 0xffd37a, 0xff9eb5, 18);
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle(patch[i], 1);
+        g.fillRect(17, 8 + i * 8, 13, 8);
+      }
+      g.fillStyle(0xf3e3c8, 1);
+      g.fillCircle(26, 24, 10);
+      g.fillStyle(0xc4a1ff, 1);
+      g.fillRect(17, 16, 8, 16);
+      g.fillStyle(0x2b2140, 1);
+      g.fillCircle(31, 20, 2.4);
+      g.fillCircle(31, 28, 2.4);
+      break;
     }
-    g.fillStyle(0x8f2456, 1);
-    g.fillCircle(26, 24, 4.5);
-    g.fillStyle(0xfff3b0, 1);
-    g.fillRect(29, 20, 2, 2);
-    g.fillRect(29, 26, 2, 2);
-  } else if (cls === 'paperwing') {
-    // Folded paper wings that flap as they run.
-    const f = frame === 0 ? 0 : frame === 1 ? 3 : -3;
-    g.fillStyle(0xf7efe2, 1);
-    px([[30, 22], [12, 4 + f], [6, 14 + f], [16, 24]]);
-    g.fillStyle(0xe0d3bf, 1);
-    px([[30, 26], [12, 44 - f], [6, 34 - f], [16, 24]]);
-    g.fillStyle(c, 1);
-    px([[36, 24], [20, 14], [12, 24], [20, 34]]);
-    g.fillStyle(0xc94f33, 1);
-    px([[36, 24], [12, 24], [20, 34]]);
-    g.fillStyle(0x2b2140, 1);
-    g.fillCircle(28, 21, 1.8);
-    g.fillCircle(28, 27, 1.8);
-  } else if (cls === 'orbit') {
-    // Dark star-suit, planet helmet, and a little moon that circles with each step.
-    g.fillStyle(0x1b1c46, 1);
-    g.fillRoundedRect(11, 9, 20, 30, 10);
-    g.fillStyle(0x2f3180, 1);
-    g.fillRoundedRect(14, 12, 14, 24, 7);
-    g.fillStyle(c, 1);
-    g.fillCircle(26, 24, 9);
-    g.fillStyle(0xb9c2ff, 1);
-    g.fillRect(19, 21, 14, 2);
-    g.fillRect(18, 26, 15, 2);
-    g.lineStyle(2.5, 0xffc27a, 1);
-    g.strokeEllipse(26, 24, 11, 32);
-    g.fillStyle(0xfff4d6, 1);
-    const a = -0.6 + frame * 0.6;
-    g.fillCircle(26 + Math.cos(a) * 15, 24 + Math.sin(a) * 15, 3.5);
-  } else {
-    // Foghorn: broad canvas suit, copper dive helmet, twin air tanks.
-    g.fillStyle(0x24343a, 1);
-    g.fillRoundedRect(5, 13, 10, 9, 4);
-    g.fillRoundedRect(5, 26, 10, 9, 4);
-    g.fillStyle(0x5e6d5a, 1);
-    g.fillRoundedRect(12, 7, 19, 34, 9);
-    g.fillStyle(c, 1);
-    g.fillRect(17, 8, 4, 32);
-    g.fillStyle(0x33424a, 1);
-    g.fillCircle(31, 9, 5);
-    g.fillCircle(31, 39, 5);
-    g.fillStyle(0xb5673a, 1);
-    g.fillCircle(26, 24, 11);
-    g.fillStyle(0xe09a63, 1);
-    g.fillCircle(25, 23, 8);
-    g.fillStyle(0x12343a, 1);
-    g.fillCircle(32, 24, 5);
-    g.fillStyle(0xa9fff2, 1);
-    g.fillCircle(33, 22.5, 2);
+    case 'clockburst': {
+      // Wind-up key, brass pauldrons, clock face for a mask.
+      g.fillStyle(0x8a5522, 1);
+      g.fillRoundedRect(3, 21, 12, 6, 2);
+      g.fillCircle(4, 18, 4);
+      g.fillCircle(4, 30, 4);
+      drawShoulders(g, 0x1f6b66, c, 0x8a5522, 15);
+      g.fillStyle(c, 1);
+      g.fillCircle(26, 24, 10);
+      g.fillStyle(0xfff6df, 1);
+      g.fillCircle(26, 24, 7.5);
+      g.lineStyle(2, 0x3a2418, 1);
+      const a = frame * 1.4;
+      g.lineBetween(26, 24, 26 + Math.cos(a) * 6, 24 + Math.sin(a) * 6);
+      g.lineBetween(26, 24, 30, 24);
+      break;
+    }
+    case 'rosebriar':
+      drawCape(g, frame, 0x1f5c38, 0x57b36b);
+      drawShoulders(g, 0x2f7d4a, 0x57b36b, 0x1f5c38, 14);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        g.fillStyle(i % 2 ? c : 0xd94f8a, 1);
+        g.fillCircle(26 + Math.cos(a) * 7, 24 + Math.sin(a) * 7, 5);
+      }
+      g.fillStyle(0x7d1f4c, 1);
+      g.fillCircle(26, 24, 5);
+      g.fillStyle(0xfff3b0, 1);
+      g.fillRect(29, 20, 3, 2);
+      g.fillRect(29, 26, 3, 2);
+      break;
+    case 'paperwing': {
+      const f = frame === 0 ? 0 : frame === 1 ? 3 : -3;
+      g.fillStyle(0xfff8ea, 1);
+      poly([[31, 21], [16, 2 + f], [3, 8 + f], [9, 14 + f], [4, 18 + f], [16, 24]]);
+      g.fillStyle(0xe6d8bf, 1);
+      poly([[31, 27], [16, 46 - f], [3, 40 - f], [9, 34 - f], [4, 30 - f], [16, 24]]);
+      g.fillStyle(c, 1);
+      poly([[40, 24], [21, 14], [13, 24]]);
+      g.fillStyle(0xc13a2b, 1);
+      poly([[40, 24], [13, 24], [21, 34]]);
+      g.fillStyle(0xffd37a, 1);
+      poly([[44, 24], [36, 21.5], [36, 26.5]]);
+      g.fillStyle(0x2b2140, 1);
+      g.fillCircle(30, 21, 1.8);
+      g.fillCircle(30, 27, 1.8);
+      break;
+    }
+    case 'gravitide': {
+      drawCape(g, frame, 0x17173f, 0xffc27a);
+      drawShoulders(g, 0x2f3180, 0xffc27a, 0x17173f, 16);
+      g.fillStyle(c, 1);
+      g.fillCircle(26, 24, 9.5);
+      g.fillStyle(0xb9c2ff, 1);
+      g.fillRect(19, 20, 14, 2);
+      g.fillRect(18, 26, 16, 2);
+      g.lineStyle(2.5, 0xffc27a, 1);
+      g.strokeEllipse(26, 24, 11, 32);
+      g.fillStyle(0xfff4d6, 1);
+      const a = -0.6 + frame * 0.6;
+      g.fillCircle(26 + Math.cos(a) * 16, 24 + Math.sin(a) * 16, 4);
+      break;
+    }
+    case 'fogbreaker':
+      g.fillStyle(0x24343a, 1);
+      g.fillRoundedRect(4, 12, 13, 10, 4);
+      g.fillRoundedRect(4, 26, 13, 10, 4);
+      drawShoulders(g, 0x1d5f66, 0xb5673a, 0x24343a, 18);
+      g.fillStyle(0xb5673a, 1);
+      g.fillCircle(26, 24, 11);
+      g.fillStyle(0xe09a63, 1);
+      g.fillCircle(25, 23, 8.5);
+      g.fillStyle(0x0d2b30, 1);
+      g.fillCircle(32, 24, 5.5);
+      g.fillStyle(c, 1);
+      g.fillCircle(33, 24, 3);
+      break;
   }
 }
-
-const HERO_ART: ClassId[] = ['tock', 'bramble', 'paperwing', 'orbit', 'foghorn'];
 
 function drawGuard(g: G, frame: number) {
   g.fillStyle(0x000000, 0.35);
@@ -324,7 +319,7 @@ function radial(scene: Phaser.Scene, key: string, size: number, stops: [number, 
 
 export function generateTextures(scene: Phaser.Scene, comic: boolean) {
   for (const cls of Object.keys(CLASSES) as ClassId[]) {
-    for (let f = 0; f < 3; f++) gen(scene, `thief_${cls}_${f}`, 48, 48, (g) => (HERO_ART.includes(cls) ? drawHero(g, cls, f) : drawThief(g, cls, f)));
+    for (let f = 0; f < 3; f++) gen(scene, `hero_${cls}_${f}`, 48, 48, (g) => drawHero(g, cls, f));
   }
   for (let f = 0; f < 3; f++) gen(scene, `guard_${f}`, 48, 48, (g) => drawGuard(g, f));
   for (const t of Object.keys(LOOT) as LootType[]) gen(scene, `loot_${t}`, 36, 36, (g) => drawLoot(g, t));
@@ -385,7 +380,7 @@ export function generateTextures(scene: Phaser.Scene, comic: boolean) {
   ]);
 
   if (comic) {
-    const outlined = scene.textures.getTextureKeys().filter((k) => /^(thief|guard|loot)_|^(crate|camera)$/.test(k));
+    const outlined = scene.textures.getTextureKeys().filter((k) => /^(hero|guard|loot)_|^(crate|camera)$/.test(k));
     for (const key of outlined) inkOutline(scene, key);
   }
 }
