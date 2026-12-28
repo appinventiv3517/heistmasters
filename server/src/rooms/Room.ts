@@ -1,5 +1,9 @@
 // A Room is an isolated multiplayer session: lobby → countdown → match → results → lobby.
 import {
+  AVATAR_COLORS,
+  AVATAR_EMOJIS,
+  BOT_LEVELS,
+  BOT_NAMES,
   CLASS_IDS,
   DEFAULT_BANK,
   DEFAULT_MATCH_DURATION,
@@ -13,6 +17,8 @@ import {
   PLAYER_COLORS,
   SERVER_TICK_MS,
   type Avatar,
+  type BotLevel,
+  type BotSetup,
   type ClassId,
   type Difficulty,
   type LobbyPlayer,
@@ -41,6 +47,7 @@ export interface Member {
   rematchVote: boolean;
   joinedAt: number;
   graceTimer: NodeJS.Timeout | null;
+  bot?: BotLevel;
 }
 
 export function sanitizeSettings(input: Partial<RoomSettings> | undefined, base?: RoomSettings): RoomSettings {
@@ -93,9 +100,54 @@ export class Room {
     return undefined;
   }
 
+  private freeColor() {
+    const used = new Set([...this.members.values()].map((m) => m.color));
+    return PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[this.members.size % PLAYER_COLORS.length];
+  }
+
+  humans() {
+    return [...this.members.values()].filter((m) => !m.bot);
+  }
+
+  // ── Computer players ──────────────────────────────────────
+  addBot(by: Member, setup: Partial<BotSetup>): boolean {
+    if (by.id !== this.hostId || this.status !== 'lobby' || this.isFull()) return false;
+    if (!CLASS_IDS.includes(setup.classId as ClassId) || !BOT_LEVELS.includes(setup.level as BotLevel)) return false;
+    const taken = new Set([...this.members.values()].map((m) => m.name));
+    const free = BOT_NAMES.map((n) => `CPU ${n}`).filter((n) => !taken.has(n));
+    const id = shortId();
+    this.members.set(id, {
+      id,
+      // ':' never passes the session id check, so no client can claim a bot's seat.
+      sessionId: `bot:${id}`,
+      profileId: `bot:${id}`,
+      name: this.uniqueName(free[Math.floor(Math.random() * free.length)] ?? 'CPU'),
+      avatar: { emoji: Math.floor(Math.random() * AVATAR_EMOJIS.length), color: Math.floor(Math.random() * AVATAR_COLORS.length) },
+      classId: setup.classId!,
+      ready: true,
+      color: this.freeColor(),
+      socketId: null,
+      connected: true,
+      inMatch: false,
+      rematchVote: false,
+      joinedAt: Date.now(),
+      graceTimer: null,
+      bot: setup.level,
+    });
+    this.broadcast();
+    return true;
+  }
+
+  updateBot(by: Member, botId: string, patch: Partial<BotSetup>) {
+    const b = this.members.get(botId);
+    if (!b?.bot || by.id !== this.hostId || this.status !== 'lobby') return;
+    if (CLASS_IDS.includes(patch.classId as ClassId)) b.classId = patch.classId!;
+    if (BOT_LEVELS.includes(patch.level as BotLevel)) b.bot = patch.level;
+    this.broadcast();
+  }
+
   addMember(input: { sessionId: string; profileId: string; name: string; avatar: Avatar; socketId: string }): Member {
-    const usedColors = new Set([...this.members.values()].map((m) => m.color));
-    const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[this.members.size % PLAYER_COLORS.length];
+    const color = this.freeColor();
     const m: Member = {
       id: shortId(),
       sessionId: input.sessionId,
@@ -153,6 +205,7 @@ export class Room {
           color: m.color,
           inMatch: m.inMatch,
           rematchVote: m.rematchVote,
+          bot: m.bot,
         })),
       countdownEndsAt: this.countdownEndsAt,
       serverNow: Date.now(),
@@ -195,8 +248,10 @@ export class Room {
     const t = this.members.get(targetId);
     if (!t) return null;
     if (this.status === 'playing' && t.inMatch) return null; // only from the lobby
-    this.banned.add(t.sessionId);
-    this.banned.add(t.profileId);
+    if (!t.bot) {
+      this.banned.add(t.sessionId);
+      this.banned.add(t.profileId);
+    }
     return t;
   }
 
@@ -247,7 +302,7 @@ export class Room {
     const now = Date.now();
     const matchId = shortId();
     this.match = new Match(
-      participants.map((m) => ({ id: m.id, profileId: m.profileId, name: m.name, avatar: m.avatar, classId: m.classId, color: m.color })),
+      participants.map((m) => ({ id: m.id, profileId: m.profileId, name: m.name, avatar: m.avatar, classId: m.classId, color: m.color, bot: m.bot })),
       { matchId, duration: this.settings.duration, difficulty: this.settings.difficulty, bank: this.settings.bank, prepSeconds: this.opts.prepSeconds },
       {
         events: (e) => this.io.toRoom(this.matchChannel, 'match:events', e),
@@ -295,7 +350,7 @@ export class Room {
     for (const m of this.members.values()) {
       if (m.socketId) this.io.leaveChannel(m.socketId, this.matchChannel);
       m.inMatch = false;
-      m.ready = false;
+      m.ready = !!m.bot;
       m.rematchVote = false;
     }
     this.match = null;
@@ -357,11 +412,11 @@ export class Room {
     if (this.status === 'countdown' && m.ready) this.cancelCountdown(`${m.name} left.`);
     this.members.delete(id);
     if (this.hostId === id) {
-      const next = [...this.members.values()].sort((a, b) => Number(b.connected) - Number(a.connected) || a.joinedAt - b.joinedAt)[0];
+      const next = this.humans().sort((a, b) => Number(b.connected) - Number(a.connected) || a.joinedAt - b.joinedAt)[0];
       this.hostId = next?.id ?? '';
       if (next) this.io.toRoom(this.channel, 'room:notice', { text: `${next.name} is now the host.`, tone: 'info' });
     }
-    if (this.members.size === 0) {
+    if (this.humans().length === 0) {
       this.dispose();
       this.opts.onEmpty?.(this);
       return;

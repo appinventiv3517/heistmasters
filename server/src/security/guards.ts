@@ -71,6 +71,10 @@ export class Guard {
     return this.state === 'chase' ? this.targetId : null;
   }
 
+  isHeld(now: number) {
+    return this.held !== null && now < this.heldUntil;
+  }
+
   toNet(): GuardNet {
     return {
       id: this.id,

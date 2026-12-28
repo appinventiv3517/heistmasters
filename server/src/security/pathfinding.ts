@@ -77,8 +77,11 @@ export function nearestWalkable(x: number, y: number, doors: DoorState): [number
   return null;
 }
 
-/** Returns world-space waypoints (tile centres) from start to goal, excluding the start tile. */
-export function findPath(sx: number, sy: number, gx: number, gy: number, doors: DoorState, maxNodes = 3000): Vec[] | null {
+/**
+ * Returns world-space waypoints (tile centres) from start to goal, excluding the start tile.
+ * `extraCost` (one entry per tile) makes a route prefer to go round certain tiles.
+ */
+export function findPath(sx: number, sy: number, gx: number, gy: number, doors: DoorState, extraCost?: Float32Array, maxNodes = 3000): Vec[] | null {
   const s = nearestWalkable(sx, sy, doors);
   const g = nearestWalkable(gx, gy, doors);
   if (!s || !g) return null;
@@ -119,7 +122,7 @@ export function findPath(sx: number, sy: number, gx: number, gy: number, doors: 
       if (dx !== 0 && dy !== 0 && (tileSolid(cx + dx, cy, doors) || tileSolid(cx, cy + dy, doors))) continue;
       const ni = ny * MAP_W + nx;
       if (closed[ni]) continue;
-      const ng = gScore[cur] + cost;
+      const ng = gScore[cur] + cost + (extraCost ? extraCost[ni] : 0);
       if (ng < gScore[ni]) {
         gScore[ni] = ng;
         fScore[ni] = ng + h(ni);

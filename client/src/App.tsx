@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { connectSocket, useApp } from './store/appStore';
 import { MainMenu } from './pages/MainMenu';
 import { CreateRoom } from './pages/CreateRoom';
+import { SoloSetup } from './pages/SoloSetup';
 import { JoinRoom } from './pages/JoinRoom';
 import { Lobby } from './pages/Lobby';
 import { GameScreen } from './pages/GameScreen';
@@ -43,6 +44,9 @@ export default function App() {
   switch (screen) {
     case 'create':
       page = <CreateRoom />;
+      break;
+    case 'solo':
+      page = <SoloSetup />;
       break;
     case 'join':
       page = <JoinRoom />;

@@ -132,6 +132,27 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager, profiles: Pro
       ack({ ok: true, data: room.state(room.findBySession(s.sessionId)?.id) });
     });
 
+    socket.on('room:solo', (p, ack) => {
+      if (!isFn(ack)) return;
+      const s = guard('room');
+      if (!s) return ack({ ok: false, error: 'Not connected – please wait a moment.' });
+      const res = rooms.solo(s, p?.settings, p?.classId, Array.isArray(p?.bots) ? p.bots : []);
+      if ('error' in res) return ack({ ok: false, error: res.error });
+      ack({ ok: true, data: res.state(res.findBySession(s.sessionId)?.id) });
+    });
+
+    socket.on('room:addBot', (p) => {
+      if (!guard('room')) return;
+      const c = ctx();
+      if (c) c.room.addBot(c.member, p ?? {});
+    });
+
+    socket.on('room:updateBot', (p) => {
+      if (!guard('room')) return;
+      const c = ctx();
+      if (c && typeof p?.playerId === 'string') c.room.updateBot(c.member, p.playerId, p);
+    });
+
     socket.on('room:join', (p, ack) => {
       if (!isFn(ack)) return;
       const s = guard('room');

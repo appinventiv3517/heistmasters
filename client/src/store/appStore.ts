@@ -1,11 +1,11 @@
 import { create } from 'zustand';
-import type { Ack, MatchInit, MatchResults, ProfileStats, RoomSettings, RoomState, ClassId } from '@heist/shared';
+import type { Ack, BotSetup, MatchInit, MatchResults, ProfileStats, RoomSettings, RoomState, ClassId } from '@heist/shared';
 import { audio } from '../services/audio';
 import { getSessionId, loadProfile, resetSessionId, saveProfile, type StoredProfile } from '../services/profile';
 import { loadSettings, saveSettings, type Settings } from '../services/settings';
 import { emitAck, socket } from '../services/socket';
 
-export type Screen = 'menu' | 'create' | 'join' | 'lobby' | 'game' | 'results' | 'howto' | 'leaderboard' | 'settings';
+export type Screen = 'menu' | 'create' | 'solo' | 'join' | 'lobby' | 'game' | 'results' | 'howto' | 'leaderboard' | 'settings';
 export type Tone = 'info' | 'success' | 'warn' | 'error';
 
 export interface Toast {
@@ -37,6 +37,9 @@ interface AppState {
   updateProfile(name: string, avatar: StoredProfile['avatar']): Promise<string | null>;
   updateSettings(patch: Partial<Settings>): void;
   createRoom(settings: Partial<RoomSettings>): Promise<void>;
+  playSolo(settings: Partial<RoomSettings>, classId: ClassId, bots: BotSetup[]): Promise<void>;
+  addBot(bot: BotSetup): void;
+  updateBot(playerId: string, patch: Partial<BotSetup>): void;
   joinRoom(code: string): Promise<string | null>;
   quickPlay(): Promise<void>;
   leaveRoom(): void;
@@ -120,6 +123,26 @@ export const useApp = create<AppState>((set, get) => ({
     } finally {
       set({ busy: false });
     }
+  },
+  async playSolo(settings, classId, bots) {
+    if (!socket.connected) return get().toast('Not connected to the server yet.', 'error');
+    set({ busy: true });
+    try {
+      const r = await emitAck<Ack<RoomState>>((cb) => socket.emit('room:solo', { settings, classId, bots }, cb));
+      if (!r.ok) return get().toast(r.error, 'error');
+      set({ room: r.data, screen: 'lobby', results: null });
+      audio.play('join');
+    } catch (e) {
+      get().toast((e as Error).message, 'error');
+    } finally {
+      set({ busy: false });
+    }
+  },
+  addBot(bot) {
+    socket.emit('room:addBot', bot);
+  },
+  updateBot(playerId, patch) {
+    socket.emit('room:updateBot', { playerId, ...patch });
   },
   async joinRoom(code) {
     if (!socket.connected) return 'Not connected to the server yet.';
@@ -264,7 +287,7 @@ export function connectSocket() {
   socket.on('room:state', (room) => {
     const s = st.getState();
     st.setState({ room });
-    if (['menu', 'create', 'join', 'howto', 'leaderboard', 'settings'].includes(s.screen) && s.room === null) st.setState({ screen: 'lobby' });
+    if (['menu', 'create', 'solo', 'join', 'howto', 'leaderboard', 'settings'].includes(s.screen) && s.room === null) st.setState({ screen: 'lobby' });
     if (s.screen === 'game' && room.status !== 'playing' && !s.results) st.setState({ screen: 'lobby', matchInit: null });
   });
   socket.on('room:kicked', ({ reason }) => {

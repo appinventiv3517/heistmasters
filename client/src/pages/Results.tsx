@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ACHIEVEMENTS, CLASSES, formatClock, formatMoney, hex, type PlayerResult } from '@heist/shared';
 import { useApp } from '../store/appStore';
 import { Avatar } from '../components/Avatar';
+import { LevelBadge } from '../components/BotControls';
 import { ClassPortrait } from '../components/ClassPortrait';
 import { Button } from '../components/ui';
 
@@ -41,10 +42,10 @@ function Row({ r, me }: { r: PlayerResult; me: boolean }) {
           <Avatar avatar={r.avatar} size={36} ring={hex(r.color)} />
           <div>
             <div className="font-semibold text-white">
-              {r.name} {me && <span className="text-xs text-loot">(you)</span>} {r.left && <span className="text-xs text-steel-500">(left)</span>}
+              {r.name} {r.bot && <LevelBadge level={r.bot} />} {me && <span className="text-xs text-loot">(you)</span>} {r.left && <span className="text-xs text-steel-500">(left)</span>}
             </div>
             <div className="text-[11px] uppercase" style={{ color: hex(CLASSES[r.classId].color) }}>
-              {r.classId}
+              {CLASSES[r.classId].name}
               {r.extracted ? <span className="ml-2 normal-case text-steel-400">escaped {r.extractionZone} @ {formatClock(r.extractedAt ?? 0)}</span> : <span className="ml-2 normal-case text-danger">never escaped</span>}
             </div>
           </div>
@@ -80,6 +81,8 @@ export function Results() {
   const iWon = !!winner && winner.id === meId;
   const me = room?.players.find((p) => p.id === room.you);
   const votes = room?.players.filter((p) => p.rematchVote).length ?? 0;
+  const people = room?.players.filter((p) => !p.bot).length ?? 0;
+  const solo = people === 1 && !!room?.players.some((p) => p.bot);
   const isHost = !!room && !!me && room.hostId === me.id;
 
   return (
@@ -150,9 +153,11 @@ export function Results() {
 
         <section className="panel flex flex-wrap items-center gap-3 p-4">
           <div className="mr-auto text-sm text-steel-300">
-            {room ? (
+            {solo ? (
+              'Practice heist: stats and leaderboard are not affected.'
+            ) : room ? (
               <>
-                Rematch votes: <span className="font-bold text-white">{votes}</span>/{room.players.length}
+                Rematch votes: <span className="font-bold text-white">{votes}</span>/{people}
                 {isHost ? ' · You start the next heist from the lobby.' : ' · The host starts the next heist.'}
               </>
             ) : (
@@ -165,7 +170,8 @@ export function Results() {
                 variant="primary"
                 size="lg"
                 onClick={() => {
-                  app.voteRematch(true);
+                  if (solo) app.startHeist();
+                  else app.voteRematch(true);
                   app.go('lobby');
                 }}
               >

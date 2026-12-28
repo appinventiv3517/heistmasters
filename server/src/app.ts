@@ -42,8 +42,10 @@ export function createGameServer(opts: AppOptions = {}) {
   const rooms = new RoomManager(roomIO, {
     prepSeconds: opts.prepSeconds ?? config.prepSeconds,
     onMatchEnd: (room, results) => {
+      // Stats and the leaderboard only count heists between real people.
+      if (results.rankings.filter((r) => !r.bot).length < 2) return;
       const profileOf = new Map<string, string>();
-      for (const m of room.members.values()) profileOf.set(m.id, m.profileId);
+      for (const m of room.members.values()) if (!m.bot) profileOf.set(m.id, m.profileId);
       profiles.record(results, (id) => profileOf.get(id));
     },
   });

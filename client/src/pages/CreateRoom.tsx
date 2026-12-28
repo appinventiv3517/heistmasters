@@ -12,9 +12,9 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           key={String(o.v)}
           disabled={disabled}
           onClick={() => onChange(o.v)}
-          className={`rounded-xl border px-3 py-2.5 text-left transition disabled:cursor-default ${value === o.v ? 'border-loot/70 bg-loot/10 text-white shadow-glow' : 'border-white/10 bg-white/[0.02] text-steel-300 hover:border-white/25 disabled:hover:border-white/10'}`}
+          className={`min-w-0 rounded-xl border px-2 py-2.5 text-left transition sm:px-3 disabled:cursor-default ${value === o.v ? 'border-loot/70 bg-loot/10 text-white shadow-glow' : 'border-white/10 bg-white/[0.02] text-steel-300 hover:border-white/25 disabled:hover:border-white/10'}`}
         >
-          <div className="font-display text-sm font-bold uppercase">{o.label}</div>
+          <div className="font-display text-[11px] font-bold uppercase sm:text-sm">{o.label}</div>
           {o.hint && <div className="text-[11px] text-steel-400">{o.hint}</div>}
         </button>
       ))}

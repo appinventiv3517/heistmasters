@@ -90,6 +90,54 @@ describe('multiplayer server', () => {
     if (!lateRes.ok) expect(lateRes.code).toBe('IN_PROGRESS');
   });
 
+  it('plays a solo heist against computer players without touching the leaderboard', async () => {
+    const me = await client('Solo');
+    const none = await me.emitWithAck('room:solo', { settings: {}, classId: 'monsoon', bots: [] });
+    expect(none.ok).toBe(false);
+    const initP = wait<MatchInit>(me, 'match:init', () => true, 8000);
+    const res = await me.emitWithAck('room:solo', { settings: { bank: 'starfall' }, classId: 'gravitide', bots: [{ classId: 'monsoon', level: 'hard' }, { classId: 'kilnheart', level: 'easy' }] });
+    if (!res.ok) throw new Error(res.error);
+    expect(res.data.players.map((p) => p.bot)).toEqual([undefined, 'hard', 'easy']);
+    const init = await initP;
+    expect(init.bank).toBe('starfall');
+    expect(init.players.find((p) => p.id === init.you)!.classId).toBe('gravitide');
+    // The computer players start moving on their own.
+    const start = new Map(init.snapshot.players.map((p) => [p.id, p]));
+    await wait<Snapshot>(me, 'match:snapshot', (s) => s.players.filter((p) => p.id !== init.you && Math.hypot(p.x - start.get(p.id)!.x, p.y - start.get(p.id)!.y) > 60).length === 2, 6000);
+    // Leaving closes the room: computer players never keep one alive.
+    const code = res.data.code;
+    me.emit('room:leave');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(srv.rooms.rooms.has(code)).toBe(false);
+    expect(srv.profiles.leaderboard()).toEqual([]);
+  });
+
+  it('lets only the host add, change and remove computer players', async () => {
+    const host = await client('BotHost');
+    const guest = await client('BotGuest');
+    const made = await host.emitWithAck('room:create', { settings: { maxPlayers: 3 } });
+    if (!made.ok) throw new Error(made.error);
+    await guest.emitWithAck('room:join', { code: made.data.code });
+    guest.emit('room:addBot', { classId: 'monsoon', level: 'easy' });
+    host.emit('room:addBot', { classId: 'monsoon', level: 'nonsense' as any });
+    host.emit('room:addBot', { classId: 'monsoon', level: 'easy' });
+    host.emit('room:addBot', { classId: 'monsoon', level: 'easy' }); // room is full by now
+    const s = await wait<RoomState>(host, 'room:state', (r) => r.players.some((p) => p.bot));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(srv.rooms.rooms.get(made.data.code)!.members.size).toBe(3);
+    const bot = s.players.find((p) => p.bot)!;
+    host.emit('room:updateBot', { playerId: bot.id, level: 'hard', classId: 'paperwing' });
+    await wait<RoomState>(host, 'room:state', (r) => r.players.some((p) => p.bot === 'hard' && p.classId === 'paperwing'));
+    host.emit('room:kick', { playerId: bot.id });
+    await wait<RoomState>(host, 'room:state', (r) => !r.players.some((p) => p.bot));
+    // The host role passes to a person, never a computer player.
+    host.emit('room:addBot', { classId: 'monsoon', level: 'easy' });
+    await wait<RoomState>(guest, 'room:state', (r) => r.players.some((p) => p.bot));
+    host.emit('room:leave');
+    const after = await wait<RoomState>(guest, 'room:state', (r) => r.players.length === 2);
+    expect(after.hostId).toBe(after.you);
+  });
+
   it('gives clear errors for unknown and full rooms, and supports kicking', async () => {
     const a = await client('Alpha');
     const bad = await a.emitWithAck('room:join', { code: 'ZZZZZZ' });

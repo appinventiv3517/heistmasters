@@ -26,6 +26,7 @@ export function computeResults(matchId: string, players: SPlayer[], duration: nu
       itemsCollected: p.itemsCollected,
       achievements: [],
       left: p.status === 'left',
+      bot: p.bot,
     };
   });
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BANKS, CLASS_IDS, CLASSES, DIFFICULTY_LABEL, formatClock, hex, MIN_PLAYERS, type ClassId, type LobbyPlayer } from '@heist/shared';
 import { clearRoomFromUrl, inviteUrl, useApp } from '../store/appStore';
 import { audio } from '../services/audio';
+import { BotRow, freeHero, LevelBadge } from '../components/BotControls';
 import { Avatar } from '../components/Avatar';
 import { BankPlan } from '../components/BankPicker';
 import { ClassPortrait } from '../components/ClassPortrait';
@@ -56,6 +57,7 @@ function PlayerCard({ p, me, canKick, onKick }: { p: LobbyPlayer; me: boolean; c
         <div className="flex items-center gap-1.5">
           <span className="truncate font-semibold text-white">{p.name}</span>
           {p.isHost && <span title="Host">👑</span>}
+          {p.bot && <LevelBadge level={p.bot} />}
           {me && <span className="chip !py-0 text-[10px] text-loot">YOU</span>}
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-xs">
@@ -213,9 +215,19 @@ export function Lobby() {
               </span>
             </div>
             <div className="flex flex-col gap-2">
-              {room.players.map((p) => (
+              {room.players.map((p) => p.bot && isHost && room.status === 'lobby' ? (
+                <BotRow key={p.id} bot={{ classId: p.classId, level: p.bot }} name={p.name} onChange={(patch) => app.updateBot(p.id, patch)} onRemove={() => app.kick(p.id)} />
+              ) : (
                 <PlayerCard key={p.id} p={p} me={p.id === self?.id} canKick={isHost && p.id !== self?.id && room.status === 'lobby'} onKick={() => app.kick(p.id)} />
               ))}
+              {isHost && room.status === 'lobby' && room.players.length < room.settings.maxPlayers && (
+                <button
+                  onClick={() => app.addBot({ classId: freeHero(room.players.map((p) => p.classId)), level: room.players.filter((p) => p.bot).at(-1)?.bot ?? 'medium' })}
+                  className="rounded-xl border border-dashed border-loot/40 p-3 text-sm font-semibold text-loot transition hover:border-loot hover:bg-loot/5"
+                >
+                  🤖 Add computer player
+                </button>
+              )}
               {Array.from({ length: Math.max(0, room.settings.maxPlayers - room.players.length) }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-xl border border-dashed border-white/[0.07] p-3 text-sm text-steel-500">
                   <div className="h-11 w-11 rounded-full border border-dashed border-white/10" />

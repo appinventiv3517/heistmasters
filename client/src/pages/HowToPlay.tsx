@@ -150,7 +150,7 @@ export function HowToPlay() {
               </div>
             ))}
           </div>
-          <p className="mt-3 text-xs text-steel-400">The host picks the bank. Play Now rooms pick one at random.</p>
+          <p className="mt-3 text-xs text-steel-400">The host picks the bank. Play Now rooms pick one at random. Playing alone? Choose Play vs Computer on the menu, or add computer players in any lobby.</p>
         </section>
       </div>
     </PageShell>

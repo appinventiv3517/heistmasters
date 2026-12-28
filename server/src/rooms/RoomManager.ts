@@ -1,8 +1,11 @@
 import {
   BANK_IDS,
+  MAX_PLAYERS,
   isRoomCode,
   normalizeRoomCode,
   type Avatar,
+  type BotSetup,
+  type ClassId,
   type MatchResults,
   type RoomSettings,
   type ServerToClientEvents,
@@ -82,6 +85,18 @@ export class RoomManager {
     this.sessions.set(s.sessionId, room.code);
     room.attachSocket(m, s.socketId);
     return room;
+  }
+
+  /** Private room against computer players; the countdown starts immediately. */
+  solo(s: SessionInfo, settings: Partial<RoomSettings> | undefined, classId: ClassId, bots: Partial<BotSetup>[]): Room | { error: string } {
+    const room = this.create(s, { ...settings, isPublic: false, maxPlayers: MAX_PLAYERS });
+    const host = room.findBySession(s.sessionId)!;
+    room.setClass(host, classId);
+    const added = bots.slice(0, MAX_PLAYERS - 1).filter((b) => room.addBot(host, b ?? {})).length;
+    const error = added === 0 ? 'Pick at least one computer opponent.' : room.requestStart(host);
+    if (!error) return room;
+    this.leave(s.sessionId);
+    return { error };
   }
 
   join(s: SessionInfo, rawCode: string): { room: Room } | { error: JoinError } {

@@ -1,6 +1,7 @@
 import type { ClassId } from './constants';
 import type {
   Ack,
+  BotSetup,
   GameEvent,
   HelloPayload,
   InteractTarget,
@@ -30,6 +31,10 @@ export interface ClientToServerEvents {
   'meta:stats': (ack: (r: Ack<ProfileStats>) => void) => void;
 
   'room:create': (p: { settings: Partial<RoomSettings> }, ack: (r: Ack<RoomState>) => void) => void;
+  /** Create a private room against computer players and start right away. */
+  'room:solo': (p: { settings: Partial<RoomSettings>; classId: ClassId; bots: BotSetup[] }, ack: (r: Ack<RoomState>) => void) => void;
+  'room:addBot': (p: BotSetup) => void;
+  'room:updateBot': (p: { playerId: string } & Partial<BotSetup>) => void;
   'room:join': (p: { code: string }, ack: (r: Ack<RoomState>) => void) => void;
   'room:quickplay': (ack: (r: Ack<RoomState>) => void) => void;
   'room:leave': () => void;

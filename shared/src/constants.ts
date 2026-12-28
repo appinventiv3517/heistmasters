@@ -225,6 +225,16 @@ export const FLOCK_LURE_RADIUS = 340;
 export const GRAVITY_COLLECT_MULT = 3;
 export const FOG_RADIUS = 150;
 
+// ── Computer players ─────────────────────────────────────────
+export type BotLevel = 'easy' | 'medium' | 'hard';
+export const BOT_LEVELS: BotLevel[] = ['easy', 'medium', 'hard'];
+export const BOT_LEVEL_INFO: Record<BotLevel, { name: string; hint: string }> = {
+  easy: { name: 'Easy', hint: 'Slow, grabs what is close, leaves doors alone' },
+  medium: { name: 'Medium', hint: 'Opens security doors, dodges lasers and guards' },
+  hard: { name: 'Hard', hint: 'Full speed, raids the vault, zaps loaded rivals' },
+};
+export const BOT_NAMES = ['Rusty', 'Pixel', 'Gizmo', 'Biscuit', 'Widget', 'Sprocket', 'Noodle', 'Domino', 'Pepper', 'Turbo'];
+
 // ── Loot ─────────────────────────────────────────────────────
 export type LootType = 'cash' | 'jewellery' | 'gold' | 'diamond' | 'artifact' | 'secret';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';

@@ -55,6 +55,9 @@ export function MainMenu() {
               <Button variant="primary" size="lg" disabled={disabled} onClick={() => quickPlay()}>
                 {busy ? <Spinner /> : '▶'} Play Now
               </Button>
+              <Button variant="warn" size="lg" disabled={disabled} onClick={() => go('solo')}>
+                🤖 Play vs Computer
+              </Button>
               <div className="grid grid-cols-2 gap-3">
                 <Button disabled={disabled} onClick={() => go('create')}>
                   Create Room

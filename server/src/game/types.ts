@@ -1,6 +1,7 @@
 import type {
   ActionKind,
   Avatar,
+  BotLevel,
   CarriedItem,
   ClassId,
   GadgetType,
@@ -16,6 +17,7 @@ export interface MatchPlayerSeed {
   avatar: Avatar;
   classId: ClassId;
   color: number;
+  bot?: BotLevel;
 }
 
 export interface PlayerAction {

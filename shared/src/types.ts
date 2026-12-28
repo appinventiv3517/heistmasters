@@ -1,4 +1,4 @@
-import type { ClassId, Difficulty, GadgetType, LootType, MatchDuration } from './constants';
+import type { BotLevel, ClassId, Difficulty, GadgetType, LootType, MatchDuration } from './constants';
 import type { BankId } from './map';
 
 // ── Profiles ─────────────────────────────────────────────────
@@ -42,6 +42,13 @@ export interface LobbyPlayer {
   color: number;
   inMatch: boolean;
   rematchVote: boolean;
+  /** Set for computer players. */
+  bot?: BotLevel;
+}
+
+export interface BotSetup {
+  classId: ClassId;
+  level: BotLevel;
 }
 
 export interface RoomState {
@@ -227,6 +234,7 @@ export interface PlayerResult {
   itemsCollected: number;
   achievements: AchievementId[];
   left: boolean;
+  bot?: BotLevel;
 }
 
 export interface MatchResults {

@@ -80,6 +80,7 @@ import {
   type SelfState,
   type Snapshot,
 } from '@heist/shared';
+import { Bot, type BotWorld } from '../bots/Bot';
 import { Guard, type GuardContext } from '../security/guards';
 import { computeResults } from './scoring';
 import type { MatchPlayerSeed, PlayerAction, SLoot, SPlayer } from './types';
@@ -134,7 +135,7 @@ const CAMERA_INTERACT_RANGE = 78;
 const DOOR_INTERACT_RANGE = 64;
 const CONSOLE_RANGE = 64;
 
-export class Match {
+export class Match implements BotWorld {
   readonly id: string;
   readonly startedAt: number;
   readonly heistStart: number;
@@ -150,13 +151,14 @@ export class Match {
   private loot = new Map<number, SLoot>();
   private nextLootId = 1;
   private guards: Guard[] = [];
+  private bots: Bot[] = [];
   private cameras: SCamera[];
   private laserDisabledUntil: number[] = [];
   private doorOpen: boolean[] = [];
   private doorTempUntil: number[] = [];
   private doorEffective: boolean[] = [];
   /** Live view of the open doors for the shared collision helpers. */
-  private doorState: DoorState;
+  readonly doorState: DoorState;
   private smokes: Smoke[] = [];
   private decoys: Decoy[] = [];
   private crates: Crate[];
@@ -230,6 +232,8 @@ export class Match {
         stunsLanded: 0,
       });
     });
+
+    for (const p of this.players.values()) if (p.bot) this.bots.push(new Bot(p, p.bot, this, this.rand));
 
     for (const spawn of this.bank.loot) this.spawnFrom(spawn);
     const guardCount = DIFFICULTY_GUARDS[this.difficulty];
@@ -352,6 +356,35 @@ export class Match {
     }
     if (items.length) this.emit({ type: 'loot_spawned', items, reason: 'drop' });
     return { value, items };
+  }
+
+  // ── What computer players can observe ─────────────────────
+  lootItems() {
+    return this.loot.values();
+  }
+  guardList(): readonly Guard[] {
+    return this.guards;
+  }
+  crateReady(id: number, now: number) {
+    return this.crates[id].availableAt <= now;
+  }
+  laserOn(id: number, at: number) {
+    return this.laserActive(id, at);
+  }
+  cameraOff(id: number, now: number) {
+    return this.cameras[id].disabledUntil > now;
+  }
+  secondsLeft(now: number) {
+    return this.remaining(now);
+  }
+  humansStillIn() {
+    let humans = 0;
+    for (const p of this.players.values()) {
+      if (p.bot) continue;
+      if (p.status !== 'extracted' && p.status !== 'left') return true;
+      humans++;
+    }
+    return humans === 0; // a bots-only match simply plays out
   }
 
   // ── Player input ──────────────────────────────────────────
@@ -706,6 +739,7 @@ export class Match {
     this.updatePhase(now);
     if (this.ended) return;
     if (this.isPlaying()) {
+      for (const b of this.bots) b.update(now);
       this.updatePlayers(now);
       this.updateDoors(now);
       this.updateCameras(dt, now);
@@ -1080,7 +1114,7 @@ export class Match {
       this.hooks.events(evts);
     }
     this.hooks.snapshot(this.snapshot(now));
-    for (const p of this.players.values()) if (p.connected && p.status !== 'left') this.hooks.self(p.id, this.selfState(p, now));
+    for (const p of this.players.values()) if (p.connected && !p.bot && p.status !== 'left') this.hooks.self(p.id, this.selfState(p, now));
   }
 
   getInit(pid: string, now: number): MatchInit | null {
