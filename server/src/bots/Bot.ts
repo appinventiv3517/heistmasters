@@ -66,13 +66,14 @@ interface Skill {
   nerve: number; // chance per thought to use a power or gadget when it would help
   stunRivals: number; // chance per thought to zap a loaded rival in range
   dodgesLasers: boolean;
+  shrewd: boolean; // leaves loot a rival will reach first, and turns a chase into an escape
   valuesLoot: boolean; // weighs value against time and bag space instead of grabbing what is close
 }
 
 const SKILL: Record<BotLevel, Skill> = {
-  easy: { thinkMs: 800, pace: 0.8, bagTarget: 0.45, exitMargin: 40, securityDoors: false, vault: false, guardSense: 0, nerve: 0.15, stunRivals: 0, dodgesLasers: false, valuesLoot: false },
-  medium: { thinkMs: 400, pace: 0.92, bagTarget: 0.6, exitMargin: 40, securityDoors: true, vault: false, guardSense: 170, nerve: 0.5, stunRivals: 0.12, dodgesLasers: true, valuesLoot: true },
-  hard: { thinkMs: 180, pace: 1, bagTarget: 0.7, exitMargin: 45, securityDoors: true, vault: true, guardSense: 235, nerve: 0.95, stunRivals: 0.5, dodgesLasers: true, valuesLoot: true },
+  easy: { thinkMs: 800, pace: 0.8, bagTarget: 0.45, exitMargin: 40, securityDoors: false, vault: false, guardSense: 0, nerve: 0.15, stunRivals: 0, dodgesLasers: false, shrewd: false, valuesLoot: false },
+  medium: { thinkMs: 650, pace: 0.82, bagTarget: 0.6, exitMargin: 40, securityDoors: true, vault: false, guardSense: 105, nerve: 0.25, stunRivals: 0.12, dodgesLasers: true, shrewd: false, valuesLoot: true },
+  hard: { thinkMs: 180, pace: 1, bagTarget: 0.55, exitMargin: 45, securityDoors: true, vault: true, guardSense: 235, nerve: 0.95, stunRivals: 0.5, dodgesLasers: true, shrewd: true, valuesLoot: true },
 };
 
 const SIGHT = 330; // same radius a human player can see in the dark
@@ -311,13 +312,14 @@ export class Bot {
   private flee(from: Guard, now: number) {
     const { me, world } = this;
     const mine = computeSpeed(me.classId, me.weight, CLASSES[me.classId].capacity) * Math.max(this.skill.pace, 0.95);
-    const spots: Vec[] = [
+    const spots: (Vec & { exit?: number })[] = [
       ...world.bank.rooms.map((r) => ({ x: ((r.x1 + r.x2 + 1) / 2) * TILE, y: ((r.y1 + r.y2 + 1) / 2) * TILE })),
-      ...world.bank.extractions.map((e) => this.exitPoint(e.id)),
+      ...world.bank.extractions.map((e) => ({ ...this.exitPoint(e.id), exit: e.id })),
     ];
-    let best: { score: number; path: Vec[]; spot: Vec } | null = null;
+    const worthBanking = this.skill.shrewd && me.weight >= CLASSES[me.classId].capacity * 0.3;
+    let best: { score: number; path: Vec[]; spot: Vec & { exit?: number } } | null = null;
     for (const spot of spots) {
-      if (this.distanceTo(spot) < 150) continue;
+        if (this.distanceTo(spot) < 150 && !(worthBanking && spot.exit !== undefined)) continue;
       const path = findPath(me.x, me.y, spot.x, spot.y, world.doorState, this.danger);
       if (!path) continue;
       let score = 0;
@@ -329,10 +331,12 @@ export class Bot {
       });
       // Stick with the current hideout unless another is clearly better: dithering gets you caught.
       if (this.goal?.kind === 'flee' && dist(this.goal.x, this.goal.y, spot.x, spot.y) < 1) score += 5;
+      if (worthBanking && spot.exit !== undefined) score += 7;
       if (!best || score > best.score) best = { score, path, spot };
     }
     if (!best) return;
-    this.goal = { kind: 'flee', until: now + 2600, x: best.spot.x, y: best.spot.y };
+    const { x, y, exit } = best.spot;
+    this.goal = worthBanking && exit !== undefined && best.score > 0 ? { kind: 'exit', id: exit, x, y } : { kind: 'flee', until: now + 2600, x, y };
     this.path = best.path;
   }
 
@@ -399,10 +403,11 @@ export class Bot {
       const def = LOOT[l.type];
       if (def.weight > space || (this.avoid.get(`loot${l.id}`) ?? 0) > now) continue;
       const locked = skill.valuesLoot ? this.lockedRoom(l) : null;
-      // After an arrest or two the vault stops looking like a good idea.
-      if (locked === 'vault' && me.timesCaught >= 2) continue;
+      // After an arrest the vault stops looking like a good idea.
+      if (locked === 'vault' && me.timesCaught >= 1) continue;
+      if (skill.shrewd && this.rivalGetsThereFirst(l)) continue;
       const caution = skill.valuesLoot ? 1.3 + me.timesCaught * 0.5 : 1.3;
-      const seconds = (this.distanceTo(l) * caution) / this.speed + def.collectSeconds + 1 + (locked === 'vault' ? 30 : locked ? 5 : 0);
+      const seconds = (this.distanceTo(l) * caution) / this.speed + def.collectSeconds + 1 + (locked === 'vault' ? 25 : locked ? 5 : 0);
       const worth = skill.valuesLoot ? Math.pow(def.value, 0.7) * (0.6 + def.value / def.weight / 2500) : 60;
       options.push({ goal: { kind: 'loot', id: l.id, x: l.x, y: l.y }, score: (worth / seconds) * (0.75 + this.rand() * 0.5) });
     }
@@ -418,6 +423,14 @@ export class Bot {
       if (this.plan(now)) return;
     }
     this.goal = null;
+  }
+
+  private rivalGetsThereFirst(l: Vec): boolean {
+    const mine = this.distanceTo(l);
+    for (const o of this.world.players.values()) {
+      if (o.id !== this.me.id && o.status === 'active' && dist(o.x, o.y, l.x, l.y) < Math.min(260, mine * 0.7)) return true;
+    }
+    return false;
   }
 
   /** Kind of closed door between this loot and the rest of the bank, judged by the room it lies in. */

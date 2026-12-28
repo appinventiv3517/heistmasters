@@ -231,7 +231,7 @@ export const BOT_LEVELS: BotLevel[] = ['easy', 'medium', 'hard'];
 export const BOT_LEVEL_INFO: Record<BotLevel, { name: string; hint: string }> = {
   easy: { name: 'Easy', hint: 'Slow, grabs what is close, leaves doors alone' },
   medium: { name: 'Medium', hint: 'Opens security doors, dodges lasers and guards' },
-  hard: { name: 'Hard', hint: 'Full speed, raids the vault, zaps loaded rivals' },
+  hard: { name: 'Hard', hint: 'Full speed, picks the best loot, zaps loaded rivals' },
 };
 export const BOT_NAMES = ['Rusty', 'Pixel', 'Gizmo', 'Biscuit', 'Widget', 'Sprocket', 'Noodle', 'Domino', 'Pepper', 'Turbo'];
 

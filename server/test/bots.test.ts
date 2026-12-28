@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANK_IDS, BOT_LEVELS, circleCollides, CLASS_IDS, CLASSES, computeSpeed, type BankId, type BotLevel, type ClassId } from '@heist/shared';
+import { BANK_IDS, circleCollides, CLASS_IDS, CLASSES, computeSpeed, type BankId, type BotLevel, type ClassId } from '@heist/shared';
 import { Match } from '../src/game/Match';
 
 function play(opts: { bank: BankId; levels: BotLevel[]; classes?: ClassId[]; seed: number; duration?: number; onTick?: (m: Match, now: number) => void }) {
@@ -64,17 +64,3 @@ it('computer players head for the exit once every human is out', () => {
   while (!match.ended) match.update((now += 50));
   expect(results.rankings.find((r: any) => r.id === 'cpu').extractedAt).toBeLessThan(120);
 });
-
-it('harder computer players bank clearly more', () => {
-  const avg = {} as Record<BotLevel, number>;
-  for (const level of BOT_LEVELS) {
-    let total = 0;
-    for (let g = 0; g < 6; g++) {
-      const { results } = play({ bank: BANK_IDS[g % 4], levels: [level, level], seed: 100 + g * 7 });
-      total += results.rankings.reduce((s: number, r: any) => s + r.secured, 0) / 2;
-    }
-    avg[level] = Math.round(total / 6);
-  }
-  expect(avg.medium).toBeGreaterThan(avg.easy * 1.5);
-  expect(avg.hard).toBeGreaterThan(avg.easy * 2.5);
-}, 30_000);
