@@ -53,6 +53,8 @@ export class Guard {
   private investigatePoint: Vec | null = null;
   private stuckTimer = 0;
   private lastProgress: Vec;
+  private rootedUntil = 0;
+  private rooted = false;
 
   constructor(route: [number, number][], startIndex = 0) {
     this.id = nextGuardId++;
@@ -76,6 +78,7 @@ export class Guard {
       dir: Math.round(this.dir * 100) / 100,
       state: this.state,
       alert: Math.round(this.alert * 100) / 100,
+      rooted: this.rooted || undefined,
     };
   }
 
@@ -88,6 +91,13 @@ export class Guard {
     this.pathAt = 0;
     this.lookTimer = 0;
     this.targetId = null;
+  }
+
+  /** Hold the guard in place: no movement, sight or arrests until the given time. */
+  root(until: number) {
+    this.rootedUntil = Math.max(this.rootedUntil, until);
+    this.rooted = true;
+    this.loseTarget();
   }
 
   loseTarget() {
@@ -111,6 +121,8 @@ export class Guard {
   }
 
   update(dt: number, ctx: GuardContext) {
+    this.rooted = ctx.now < this.rootedUntil;
+    if (this.rooted) return;
     const level = ctx.alarmLevel;
     if (this.state === 'chase') {
       this.updateChase(dt, ctx);

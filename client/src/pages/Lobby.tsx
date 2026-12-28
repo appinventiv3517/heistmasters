@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CLASS_IDS, CLASSES, DIFFICULTY_LABEL, formatClock, hex, MIN_PLAYERS, type ClassId, type LobbyPlayer } from '@heist/shared';
+import { BANKS, CLASS_IDS, CLASSES, DIFFICULTY_LABEL, formatClock, hex, MIN_PLAYERS, type ClassId, type LobbyPlayer } from '@heist/shared';
 import { clearRoomFromUrl, inviteUrl, useApp } from '../store/appStore';
 import { audio } from '../services/audio';
 import { Avatar } from '../components/Avatar';
+import { BankPlan } from '../components/BankPicker';
 import { ClassPortrait } from '../components/ClassPortrait';
 import { Logo } from '../components/Logo';
 import { Button, StatBar } from '../components/ui';
@@ -231,6 +232,12 @@ export function Lobby() {
                 <SettingsEditor settings={room.settings} onChange={(p) => app.changeSettings(p)} />
               ) : (
                 <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div className="col-span-2 rounded-lg bg-black/20 p-2">
+                    <div className="label !text-[10px]">Target bank</div>
+                    <div className="mb-2 font-semibold text-white">{BANKS[room.settings.bank].name}</div>
+                    <BankPlan bank={room.settings.bank} className="block w-full" />
+                    <p className="mt-2 text-xs text-steel-300">{BANKS[room.settings.bank].description}</p>
+                  </div>
                   <div className="rounded-lg bg-black/20 p-2">
                     <div className="label !text-[10px]">Duration</div>
                     {formatClock(room.settings.duration)}
@@ -256,8 +263,8 @@ export function Lobby() {
           <section className="flex flex-col gap-4">
             <div className="panel p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="heading text-lg">Choose your specialist</h2>
-                <span className="text-xs text-steel-400">Classes can be shared</span>
+                <h2 className="heading text-lg">Choose your character</h2>
+                <span className="text-xs text-steel-400">Characters can be shared</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {CLASS_IDS.map((id) => (
@@ -283,7 +290,7 @@ export function Lobby() {
                       : `Waiting for at least ${MIN_PLAYERS} ready players (you count once you press Start).`
                     : self?.ready
                       ? 'Waiting for the host to start the heist…'
-                      : 'Pick a class and ready up.'}
+                      : 'Pick a character and ready up.'}
               </div>
               <Button variant={self?.ready ? 'secondary' : 'warn'} size="lg" disabled={!self || room.status === 'playing'} onClick={() => app.setReady(!self?.ready)}>
                 {self?.ready ? '✓ Ready' : 'Ready up'}
@@ -300,7 +307,7 @@ export function Lobby() {
 
       {room.status === 'countdown' && (
         <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm">
-          <div className="label text-sm">Heist begins in</div>
+          <div className="label text-sm">{BANKS[room.settings.bank].name} · heist begins in</div>
           <div key={Math.ceil(countdown)} className="animate-pop font-display text-[9rem] font-bold leading-none text-loot text-glow">
             {Math.max(1, Math.ceil(countdown))}
           </div>

@@ -2,18 +2,15 @@
 // RenderTexture so the per-frame cost of the map is a single quad.
 import Phaser from 'phaser';
 import {
-  EXTRACTIONS,
   extractionRect,
-  FURNITURE,
-  getFacilityGrid,
   MAP_H,
   MAP_W,
-  ROOMS,
-  SECURITY_CONSOLE,
   TILE,
   Tile,
   WORLD_H,
   WORLD_W,
+  type BankDef,
+  type BankTheme,
   type FloorStyle,
   type FurnitureDef,
 } from '@heist/shared';
@@ -48,10 +45,10 @@ const FLOOR_BASE: Record<FloorStyle, number> = {
   parking: 0x1c1f24,
 };
 
-function drawFloorTile(g: G, style: FloorStyle, tx: number, ty: number) {
+function drawFloorTile(g: G, style: FloorStyle, tx: number, ty: number, theme: BankTheme) {
   const x = tx * TILE;
   const y = ty * TILE;
-  const base = FLOOR_BASE[style];
+  const base = theme.floors[style] ?? FLOOR_BASE[style];
   const n = hash(tx, ty);
   switch (style) {
     case 'marble':
@@ -68,10 +65,10 @@ function drawFloorTile(g: G, style: FloorStyle, tx: number, ty: number) {
     case 'server': {
       g.fillStyle(shade(base, 0.95 + n * 0.1), 1);
       g.fillRect(x, y, TILE, TILE);
-      g.lineStyle(1, 0x2dd4bf, 0.12);
+      g.lineStyle(1, theme.secondary, 0.12);
       g.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
       if (n > 0.8) {
-        g.fillStyle(0x2dd4bf, 0.15);
+        g.fillStyle(theme.secondary, 0.15);
         g.fillRect(x + 6, y + 6, 20, 20);
       }
       break;
@@ -135,8 +132,97 @@ function drawFloorTile(g: G, style: FloorStyle, tx: number, ty: number) {
   }
 }
 
-function roomDecals(g: G) {
-  const R = (id: string) => ROOMS.find((r) => r.id === id)!;
+/** Pattern painted over the floors, one per bank theme. */
+function themeDecals(g: G, bank: BankDef) {
+  const { accent, secondary, motif } = bank.theme;
+  if (motif === 'meridian') return meridianDecals(g, bank);
+  const { grid } = bank;
+  const isFloor = (tx: number, ty: number) => grid.tiles[ty * MAP_W + tx] !== Tile.Wall;
+  for (let ty = 0; ty < MAP_H; ty++)
+    for (let tx = 0; tx < MAP_W; tx++) {
+      if (!isFloor(tx, ty)) continue;
+      const x = tx * TILE;
+      const y = ty * TILE;
+      const n = hash(tx, ty, 7);
+      if (motif === 'bubbles') {
+        // Light rippling down through the water above the dome.
+        g.lineStyle(2, 0x9ff5ee, 0.07);
+        g.beginPath();
+        g.arc(x + 16, y + 16 + n * 10, 14, Math.PI * (1.1 + n * 0.2), Math.PI * (1.7 + n * 0.2), false);
+        g.strokePath();
+        if (n > 0.9) {
+          g.lineStyle(1, 0xc9fffa, 0.35);
+          g.strokeCircle(x + 8 + n * 10, y + 12, 3 + n * 2);
+          g.strokeCircle(x + 20, y + 22, 2);
+        }
+      } else if (motif === 'stars') {
+        // Reinforced glass floor panels with stars drifting underneath.
+        for (let i = 0; i < 2; i++) {
+          const a = hash(tx, ty, 11 + i);
+          if (a < 0.55) continue;
+          g.fillStyle(i ? 0xffffff : secondary, 0.25 + a * 0.35);
+          g.fillCircle(x + a * 30, y + hash(ty, tx, 13 + i) * 30, a > 0.93 ? 1.8 : 0.9);
+        }
+      } else if (n > 0.93) {
+        // Loose brass washers and rivets.
+        g.lineStyle(2, accent, 0.3);
+        g.strokeCircle(x + 10 + n * 8, y + 16, 4);
+      }
+    }
+  // Emblem in the lobby and on the vault floor.
+  for (const id of ['lobby', 'vault']) {
+    const r = bank.rooms.find((q) => q.id === id);
+    if (!r) continue;
+    const cx = ((r.x1 + r.x2 + 1) / 2) * TILE;
+    const cy = ((r.y1 + r.y2 + 1) / 2 + (id === 'lobby' ? 1.5 : 0)) * TILE;
+    if (motif === 'gears') {
+      drawGear(g, cx, cy, 84, 14, accent, 0.2);
+      drawGear(g, cx, cy, 44, 10, secondary, 0.2);
+    } else if (motif === 'stars') {
+      g.lineStyle(3, accent, 0.4);
+      g.strokeCircle(cx, cy, 44);
+      g.lineStyle(2, secondary, 0.35);
+      g.strokeEllipse(cx, cy, 200, 62);
+      g.fillStyle(secondary, 0.7);
+      g.fillCircle(cx + 88, cy - 14, 6);
+    } else {
+      g.lineStyle(3, accent, 0.3);
+      for (const rad of [30, 52, 76]) g.strokeCircle(cx, cy, rad);
+      g.lineStyle(2, secondary, 0.35);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.lineBetween(cx + Math.cos(a) * 30, cy + Math.sin(a) * 30, cx + Math.cos(a + 0.35) * 76, cy + Math.sin(a + 0.35) * 76);
+      }
+    }
+  }
+  // Accent strips along the corridors.
+  g.fillStyle(accent, 0.14);
+  for (const r of bank.rooms) {
+    if (r.floor !== 'corridor') continue;
+    const wide = r.x2 - r.x1 >= r.y2 - r.y1;
+    if (wide) g.fillRect(r.x1 * TILE, ((r.y1 + r.y2 + 1) / 2) * TILE - 2, (r.x2 - r.x1 + 1) * TILE, 4);
+    else g.fillRect(((r.x1 + r.x2 + 1) / 2) * TILE - 2, r.y1 * TILE, 4, (r.y2 - r.y1 + 1) * TILE);
+  }
+}
+
+function drawGear(g: G, cx: number, cy: number, r: number, teeth: number, color: number, alpha: number) {
+  g.lineStyle(5, color, alpha);
+  g.strokeCircle(cx, cy, r);
+  g.strokeCircle(cx, cy, r * 0.3);
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2;
+    g.lineStyle(9, color, alpha);
+    g.lineBetween(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cx + Math.cos(a) * (r + 9), cy + Math.sin(a) * (r + 9));
+  }
+  g.lineStyle(4, color, alpha);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    g.lineBetween(cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+}
+
+function meridianDecals(g: G, bank: BankDef) {
+  const R = (id: string) => bank.rooms.find((r) => r.id === id)!;
   // Lobby red carpet runner from the front doors to reception.
   g.fillStyle(0x7f1d1d, 0.85);
   g.fillRect(29 * TILE + 8, 36 * TILE, 6 * TILE - 16, 7 * TILE);
@@ -182,7 +268,7 @@ function roomDecals(g: G) {
   g.lineBetween(48 * TILE, 10.4 * TILE, 48 * TILE, 11.8 * TILE);
 }
 
-function drawFurniture(g: G, f: FurnitureDef) {
+function drawFurniture(g: G, f: FurnitureDef, theme: BankTheme) {
   const x = f.x1 * TILE;
   const y = f.y1 * TILE;
   const w = (f.x2 - f.x1 + 1) * TILE;
@@ -192,6 +278,45 @@ function drawFurniture(g: G, f: FurnitureDef) {
     g.fillRoundedRect(x + 4, y + 6, w - 2, h - 2, 4);
   };
   switch (f.kind) {
+    case 'tank': {
+      // Glass cylinder / basin of glowing coolant.
+      shadow();
+      g.fillStyle(shade(theme.wallFace, 0.8), 1);
+      g.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, 9);
+      g.fillStyle(shade(theme.accent, 0.35), 1);
+      g.fillRoundedRect(x + 5, y + 5, w - 10, h - 10, 7);
+      g.fillStyle(theme.accent, 0.35);
+      g.fillRoundedRect(x + 7, y + 7, w - 14, (h - 14) * 0.6, 6);
+      g.fillStyle(0xffffff, 0.5);
+      for (let i = 0; i < 5; i++) g.fillCircle(x + 10 + hash(x, y, i) * (w - 20), y + 10 + hash(y, x, i) * (h - 20), 1.5 + (i % 2));
+      g.lineStyle(2, theme.wallEdge, 0.9);
+      g.strokeRoundedRect(x + 2, y + 2, w - 4, h - 4, 9);
+      break;
+    }
+    case 'gear': {
+      shadow();
+      g.fillStyle(shade(theme.wall, 0.7), 1);
+      g.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, 6);
+      const r = Math.min(w, h) / 2 - 13;
+      drawGear(g, x + w / 2, y + h / 2, r, 10, shade(theme.accent, 0.8), 1);
+      g.fillStyle(theme.accent, 1);
+      g.fillCircle(x + w / 2, y + h / 2, r * 0.22);
+      break;
+    }
+    case 'reactor': {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const r = Math.min(w, h) / 2;
+      g.fillStyle(0x0b0a1c, 1);
+      g.fillRoundedRect(x, y, w, h, 18);
+      for (let i = 5; i > 0; i--) {
+        g.fillStyle(i > 3 ? theme.wallFace : i > 1 ? theme.accent : 0xffffff, i > 1 ? 0.35 : 0.95);
+        g.fillCircle(cx, cy, (r - 5) * (i / 5));
+      }
+      g.lineStyle(3, theme.secondary, 0.8);
+      g.strokeCircle(cx, cy, r - 6);
+      break;
+    }
     case 'rack': {
       shadow();
       g.fillStyle(0x0b0f16, 1);
@@ -406,8 +531,8 @@ function drawFurniture(g: G, f: FurnitureDef) {
   }
 }
 
-export function renderFacility(scene: Phaser.Scene): Phaser.GameObjects.RenderTexture {
-  const grid = getFacilityGrid();
+export function renderFacility(scene: Phaser.Scene, bank: BankDef): Phaser.GameObjects.RenderTexture {
+  const { grid, theme, rooms } = bank;
   const rt = scene.add.renderTexture(0, 0, WORLD_W, WORLD_H).setOrigin(0, 0).setDepth(0);
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
 
@@ -416,21 +541,21 @@ export function renderFacility(scene: Phaser.Scene): Phaser.GameObjects.RenderTe
   g.fillRect(0, 0, WORLD_W, WORLD_H);
 
   // Floors
-  for (const r of ROOMS) for (let ty = r.y1; ty <= r.y2; ty++) for (let tx = r.x1; tx <= r.x2; tx++) drawFloorTile(g, r.floor, tx, ty);
+  for (const r of rooms) for (let ty = r.y1; ty <= r.y2; ty++) for (let tx = r.x1; tx <= r.x2; tx++) drawFloorTile(g, r.floor, tx, ty, theme);
   // Doorway floors (tiles that are floor but not in a room)
   for (let ty = 0; ty < MAP_H; ty++)
     for (let tx = 0; tx < MAP_W; tx++) {
       const i = ty * MAP_W + tx;
       if (grid.tiles[i] === Tile.Wall) continue;
-      const inRoom = ROOMS.some((r) => tx >= r.x1 && tx <= r.x2 && ty >= r.y1 && ty <= r.y2);
+      const inRoom = rooms.some((r) => tx >= r.x1 && tx <= r.x2 && ty >= r.y1 && ty <= r.y2);
       if (!inRoom) {
-        g.fillStyle(0x222a3a, 1);
+        g.fillStyle(shade(theme.wall, 1.3), 1);
         g.fillRect(tx * TILE, ty * TILE, TILE, TILE);
-        g.fillStyle(0xfacc15, 0.12);
+        g.fillStyle(theme.accent, 0.16);
         g.fillRect(tx * TILE, ty * TILE + 14, TILE, 4);
       }
     }
-  roomDecals(g);
+  themeDecals(g, bank);
 
   // Wall drop shadows onto the floor
   const isWall = (tx: number, ty: number) => tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H || grid.tiles[ty * MAP_W + tx] === Tile.Wall;
@@ -450,7 +575,7 @@ export function renderFacility(scene: Phaser.Scene): Phaser.GameObjects.RenderTe
     }
 
   // Furniture
-  for (const f of FURNITURE) drawFurniture(g, f);
+  for (const f of bank.furniture) drawFurniture(g, f, theme);
 
   // Walls (with lit top edge and bevel)
   for (let ty = 0; ty < MAP_H; ty++)
@@ -458,59 +583,64 @@ export function renderFacility(scene: Phaser.Scene): Phaser.GameObjects.RenderTe
       if (!isWall(tx, ty)) continue;
       const x = tx * TILE;
       const y = ty * TILE;
-      g.fillStyle(0x0d121d, 1);
+      g.fillStyle(shade(theme.wall, 0.55), 1);
       g.fillRect(x, y, TILE, TILE);
-      g.fillStyle(0x1b2333, 1);
+      g.fillStyle(theme.wall, 1);
       g.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
       // Faces adjoining floor get a highlight.
       if (!isWall(tx, ty + 1)) {
-        g.fillStyle(0x34405a, 1);
+        g.fillStyle(theme.wallFace, 1);
         g.fillRect(x, y + TILE - 6, TILE, 6);
-        g.fillStyle(0x4b5a7a, 1);
+        g.fillStyle(shade(theme.wallFace, 1.4), 1);
         g.fillRect(x, y + TILE - 6, TILE, 1);
       }
       if (!isWall(tx, ty - 1)) {
-        g.fillStyle(0x5b6b8c, 0.8);
+        g.fillStyle(theme.wallEdge, 0.8);
         g.fillRect(x, y, TILE, 2);
       }
       if (!isWall(tx - 1, ty)) {
-        g.fillStyle(0x5b6b8c, 0.6);
+        g.fillStyle(theme.wallEdge, 0.6);
         g.fillRect(x, y, 2, TILE);
       }
       if (!isWall(tx + 1, ty)) {
-        g.fillStyle(0x0a0e16, 1);
+        g.fillStyle(shade(theme.wall, 0.4), 1);
         g.fillRect(x + TILE - 2, y, 2, TILE);
       }
     }
 
   // Main entrance glass doors (decorative, locked)
-  g.fillStyle(0x0ea5e9, 0.35);
-  g.fillRect(29 * TILE, 43 * TILE, 6 * TILE, 10);
-  g.lineStyle(2, 0x7dd3fc, 0.8);
-  g.strokeRect(29 * TILE, 43 * TILE, 6 * TILE, 10);
-  g.lineBetween(32 * TILE, 43 * TILE, 32 * TILE, 43 * TILE + 10);
+  const doorX = bank.frontDoor.x1 * TILE;
+  const doorW = (bank.frontDoor.x2 - bank.frontDoor.x1 + 1) * TILE;
+  g.fillStyle(theme.secondary, 0.35);
+  g.fillRect(doorX, 43 * TILE, doorW, 10);
+  g.lineStyle(2, theme.secondary, 0.8);
+  g.strokeRect(doorX, 43 * TILE, doorW, 10);
+  g.lineBetween(doorX + doorW / 2, 43 * TILE, doorX + doorW / 2, 43 * TILE + 10);
 
   // Extraction signage on the outer walls
-  for (const e of EXTRACTIONS) {
+  for (const e of bank.extractions) {
     const r = extractionRect(e);
     g.fillStyle(0x16a34a, 0.9);
-    if (e.id === 2) g.fillRect(r.x + r.w - 4, r.y + 8, 8, r.h - 16);
-    else g.fillRect(r.x + 8, r.y + r.h - 4, r.w - 16, 8);
+    // Paint the sign on whichever outer wall the exit touches.
+    if (e.y2 === MAP_H - 2) g.fillRect(r.x + 8, r.y + r.h - 4, r.w - 16, 8);
+    else if (e.x2 === MAP_W - 2) g.fillRect(r.x + r.w - 4, r.y + 8, 8, r.h - 16);
+    else g.fillRect(r.x - 4, r.y + 8, 8, r.h - 16);
   }
 
   // Security console marker
   g.lineStyle(2, 0x22e39a, 0.5);
-  g.strokeRoundedRect(SECURITY_CONSOLE.x - 40, SECURITY_CONSOLE.y - 20, 80, 30, 6);
+  g.strokeRoundedRect(bank.console.x - 40, bank.console.y - 20, 80, 30, 6);
 
   rt.draw(g);
   g.destroy();
 
   // Room labels, painted on the floor.
-  for (const r of ROOMS) {
+  for (const r of rooms) {
     if (!r.label) continue;
     const cx = ((r.x1 + r.x2 + 1) / 2) * TILE;
-    const vertical = r.id === 'central';
-    const cy = vertical ? (r.y1 + 3) * TILE : r.id === 'ncorr' || r.id === 'scorr' ? (r.y1 + 1.5) * TILE : (r.y2 + 0.55) * TILE;
+    const vertical = r.label === 'vertical';
+    const repeat = r.label === 'repeat';
+    const cy = vertical ? (r.y1 + 3) * TILE : repeat ? (r.y1 + 1.5) * TILE : (r.y2 + 0.55) * TILE;
     const t = scene.make.text({
       x: 0,
       y: 0,
@@ -520,9 +650,10 @@ export function renderFacility(scene: Phaser.Scene): Phaser.GameObjects.RenderTe
     });
     t.setAlpha(0.22).setOrigin(0.5);
     if (vertical) t.setRotation(-Math.PI / 2);
-    if (r.id === 'ncorr' || r.id === 'scorr') {
-      rt.draw(t, 9 * TILE, cy);
-      rt.draw(t, 41 * TILE, cy);
+    if (repeat) {
+      const width = (r.x2 - r.x1 + 1) * TILE;
+      rt.draw(t, r.x1 * TILE + width * 0.13, cy);
+      rt.draw(t, r.x1 * TILE + width * 0.65, cy);
     } else {
       rt.draw(t, cx, cy);
     }

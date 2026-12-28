@@ -6,6 +6,7 @@ export class GuardView {
   body: Phaser.GameObjects.Image;
   icon: Phaser.GameObjects.Text;
   bar: Phaser.GameObjects.Graphics;
+  rooted = false;
   private frame = 0;
   private frameTimer = 0;
   private lastX = 0;
@@ -33,6 +34,7 @@ export class GuardView {
       }
     } else this.frame = 0;
     this.body.setTexture(`guard_${this.frame}`).setRotation(g.dir);
+    this.rooted = !!g.rooted;
     let icon = '';
     let color = '#ffb020';
     if (g.state === 'chase') {
@@ -45,11 +47,26 @@ export class GuardView {
     this.icon.setColor(color);
     this.icon.setScale(g.state === 'chase' ? 1 + Math.sin(time / 80) * 0.12 : 1);
     this.bar.clear();
-    if (g.alert > 0.02 && g.state !== 'chase') {
+    if (this.rooted) this.drawVines(time);
+    else if (g.alert > 0.02 && g.state !== 'chase') {
       this.bar.fillStyle(0x05070c, 0.8);
       this.bar.fillRect(-14, -24, 28, 4);
       this.bar.fillStyle(g.alert > 0.6 ? 0xff3b5c : 0xffb020, 1);
       this.bar.fillRect(-14, -24, 28 * g.alert, 4);
+    }
+  }
+
+  /** Thorny vines coiled round a guard caught by Bramble. */
+  private drawVines(time: number) {
+    for (let i = 0; i < 3; i++) {
+      const r = 14 + i * 4;
+      const start = i * 2.1 + Math.sin(time / 400 + i) * 0.15;
+      this.bar.lineStyle(3, i % 2 ? 0x3f8f4f : 0x2f6f3f, 1);
+      this.bar.beginPath();
+      this.bar.arc(0, 0, r, start, start + 4.4, false);
+      this.bar.strokePath();
+      this.bar.fillStyle(0xf472a8, 1);
+      this.bar.fillCircle(Math.cos(start) * r, Math.sin(start) * r, 3.5);
     }
   }
 

@@ -4,25 +4,25 @@ import {
   ALARM_LEVEL_NAMES,
   CAMERA_FOV,
   CAMERA_RANGE,
-  CAMERAS,
+  BLINK_DISTANCE,
   CLASSES,
-  DOORS,
-  EXTRACTIONS,
+  FOG_RADIUS,
+  GRAVITY_COLLECT_MULT,
+  SNARE_RADIUS,
   extractionRect,
   formatMoney,
-  GADGET_CRATES,
   GADGETS,
   GUARD,
   inExtraction,
   INTERACT_RANGE,
-  LASERS,
   LOOT,
   moveCircle,
   PLAYER_RADIUS,
   raycast,
-  SECURITY_CONSOLE,
   WORLD_H,
   WORLD_W,
+  type BankDef,
+  type ClassId,
   type GameEvent,
   type InteractTarget,
   type LootItemNet,
@@ -51,11 +51,14 @@ interface Candidate {
   prompt: HudPrompt;
 }
 
+/** Radius of the ring drawn when an ability fires. */
+const ABILITY_RING: Record<ClassId, number> = { hacker: 260, ghost: 80, muscle: 80, scout: 600, tock: 50, bramble: SNARE_RADIUS, paperwing: 120, orbit: 90, foghorn: FOG_RADIUS };
 const CAMERA_INTERACT = 78;
 const DOOR_INTERACT = 64;
 
 export class HeistScene extends Phaser.Scene {
   private client!: GameClient;
+  private bank!: BankDef;
   private me = { x: 0, y: 0, dir: 0, tp: 0, moving: false };
   private views = new Map<string, PlayerView>();
   private guardViews = new Map<number, GuardView>();
@@ -89,15 +92,16 @@ export class HeistScene extends Phaser.Scene {
 
   create() {
     this.client = this.registry.get('client') as GameClient;
+    this.bank = this.client.bank;
     generateTextures(this);
-    renderFacility(this);
+    renderFacility(this, this.bank);
     this.fx = new Fx(this, () => useApp.getState().settings.screenShake);
 
     const self = this.client.self;
     this.me = { x: self.x, y: self.y, dir: -Math.PI / 2, tp: self.tp, moving: false };
 
     this.zoneGfx = this.add.graphics().setDepth(1);
-    for (const e of EXTRACTIONS) {
+    for (const e of this.bank.extractions) {
       const r = extractionRect(e);
       this.zoneLabels.push(
         this.add
@@ -116,14 +120,14 @@ export class HeistScene extends Phaser.Scene {
     this.laserGfx = this.add.graphics().setDepth(6);
     this.coneGfx = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
 
-    for (const d of DOORS) this.doorViews.push(new DoorView(this, d));
+    for (const d of this.bank.doors) this.doorViews.push(new DoorView(this, d));
     this.client.latest.doors.forEach((o, i) => this.doorViews[i]?.setOpen(o, false));
 
-    GADGET_CRATES.forEach((c) => this.crateViews.push(this.add.image(c.x, c.y, 'crate').setDepth(9)));
-    CAMERAS.forEach((c) => this.cameraViews.push(this.add.image(c.x, c.y, 'camera').setDepth(25).setOrigin(0.3, 0.5)));
+    this.bank.gadgetCrates.forEach((c) => this.crateViews.push(this.add.image(c.x, c.y, 'crate').setDepth(9)));
+    this.bank.cameras.forEach((c) => this.cameraViews.push(this.add.image(c.x, c.y, 'camera').setDepth(25).setOrigin(0.3, 0.5)));
 
     // Security console glow
-    const consoleGlow = this.add.image(SECURITY_CONSOLE.x, SECURITY_CONSOLE.y, 'glow').setTint(0x22e39a).setAlpha(0.5).setDepth(3).setScale(1.6);
+    const consoleGlow = this.add.image(this.bank.console.x, this.bank.console.y, 'glow').setTint(0x22e39a).setAlpha(0.5).setDepth(3).setScale(1.6);
     this.tweens.add({ targets: consoleGlow, alpha: 0.15, yoyo: true, repeat: -1, duration: 900 });
 
     this.rebuildLoot();
@@ -172,7 +176,7 @@ export class HeistScene extends Phaser.Scene {
     }
     this.lastPhase = this.client.latest.phase;
     this.lastAlarmLevel = alarmLevel(this.client.latest.alarm);
-    if (this.lastPhase === 'prep') useHud.getState().showBanner('GET INTO POSITION', 'The heist begins when the countdown ends', 'info', 3500);
+    if (this.lastPhase === 'prep') useHud.getState().showBanner(this.bank.name.toUpperCase(), 'Get into position – the heist begins when the countdown ends', 'info', 3500);
   }
 
   private fitZoom() {
@@ -266,7 +270,7 @@ export class HeistScene extends Phaser.Scene {
         }
         case 'loot_spawned':
           e.items.forEach((l) => this.addLoot(l, true));
-          if (e.reason === 'escalation') hud.pushFeed('New high-value targets appeared in the vault, gallery and server room.', 'loot');
+          if (e.reason === 'escalation') hud.pushFeed('New high-value targets appeared in the most secure rooms.', 'loot');
           break;
         case 'alarm_level': {
           const up = e.level > this.lastAlarmLevel;
@@ -329,8 +333,13 @@ export class HeistScene extends Phaser.Scene {
         }
         case 'ability': {
           const c = CLASSES[e.classId].color;
-          this.fx.ring(e.x, e.y, c, e.classId === 'hacker' ? 260 : e.classId === 'scout' ? 600 : 80, e.classId === 'scout' ? 1200 : 700, 5);
-          if (e.classId === 'ghost') this.fx.burst(e.x, e.y, c, 30, 120);
+          this.fx.ring(e.x, e.y, c, ABILITY_RING[e.classId], e.classId === 'scout' ? 1200 : 700, 5);
+          if (e.classId === 'ghost' || e.classId === 'paperwing' || e.classId === 'bramble') this.fx.burst(e.x, e.y, c, 30, 120);
+          if (e.classId === 'tock') {
+            // Sparks where they left; the next snapshot shows where they landed.
+            this.fx.burst(e.x, e.y, c, 22, 140);
+            if (e.playerId === you) this.time.delayedCall(90, () => this.fx.ring(this.me.x, this.me.y, c, BLINK_DISTANCE / 4, 350, 4));
+          }
           if (e.playerId === you) {
             audio.play('ability');
             hud.pushFeed(`${CLASSES[e.classId].ability.name} activated`, 'info');
@@ -350,7 +359,7 @@ export class HeistScene extends Phaser.Scene {
           const dv = this.doorViews[e.doorId];
           dv?.setOpen(e.open);
           if (dv) {
-            const d = DOORS[e.doorId];
+            const d = this.bank.doors[e.doorId];
             if (e.open) {
               this.fx.burst(d.ax, d.ay, 0x94a3b8, 12, 90);
               if (Phaser.Math.Distance.Between(this.me.x, this.me.y, d.ax, d.ay) < 500) audio.play('door');
@@ -373,7 +382,7 @@ export class HeistScene extends Phaser.Scene {
           } else hud.pushFeed(`${this.name(e.playerId)} botched a hack`, 'info');
           break;
         case 'cameras_disabled':
-          e.cameraIds.forEach((id) => this.fx.burst(CAMERAS[id].x, CAMERAS[id].y, 0x38bdf8, 8, 80));
+          e.cameraIds.forEach((id) => this.fx.burst(this.bank.cameras[id].x, this.bank.cameras[id].y, 0x38bdf8, 8, 80));
           if (e.by === you) hud.pushFeed(e.cameraIds.length > 5 ? 'All cameras offline!' : `Camera${e.cameraIds.length > 1 ? 's' : ''} disabled`, 'info');
           break;
         case 'crate':
@@ -459,7 +468,7 @@ export class HeistScene extends Phaser.Scene {
     if (len > 0.1) {
       const nx = vx / Math.max(1, len);
       const ny = vy / Math.max(1, len);
-      const m = moveCircle(this.me.x, this.me.y, nx * self.speed * dt, ny * self.speed * dt, PLAYER_RADIUS, snap.doors);
+      const m = moveCircle(this.me.x, this.me.y, nx * self.speed * dt, ny * self.speed * dt, PLAYER_RADIUS, this.client.doorState);
       const movedFar = Math.hypot(m.x - this.me.x, m.y - this.me.y) > 0.01;
       this.me.x = m.x;
       this.me.y = m.y;
@@ -565,7 +574,7 @@ export class HeistScene extends Phaser.Scene {
     g.clear();
     const pulse = 0.5 + Math.sin(time / 300) * 0.25;
     const finalPhase = snap.phase === 'final';
-    for (const e of EXTRACTIONS) {
+    for (const e of this.bank.extractions) {
       const r = extractionRect(e);
       g.fillStyle(0x22e39a, (finalPhase ? 0.18 : 0.1) + pulse * 0.06);
       g.fillRect(r.x, r.y, r.w, r.h);
@@ -582,7 +591,7 @@ export class HeistScene extends Phaser.Scene {
     // Lasers
     const lg = this.laserGfx;
     lg.clear();
-    LASERS.forEach((l, i) => {
+    this.bank.lasers.forEach((l, i) => {
       const on = snap.lasers[i];
       const flicker = 0.75 + Math.random() * 0.25;
       lg.fillStyle(on ? 0xff3b5c : 0x475569, 1);
@@ -609,7 +618,7 @@ export class HeistScene extends Phaser.Scene {
     // Vision cones
     const cg = this.coneGfx;
     cg.clear();
-    const doors = snap.doors;
+    const doors = this.client.doorState;
     const cone = (x: number, y: number, angle: number, fov: number, range: number, color: number, alpha: number) => {
       const rays = 18;
       cg.fillStyle(color, alpha);
@@ -624,7 +633,7 @@ export class HeistScene extends Phaser.Scene {
       cg.fillPath();
     };
     snap.cameras.forEach((c) => {
-      const def = CAMERAS[c.id];
+      const def = this.bank.cameras[c.id];
       const ang = angles.get(c.id) ?? c.angle;
       const view = this.cameraViews[c.id];
       view.setRotation(ang);
@@ -641,6 +650,7 @@ export class HeistScene extends Phaser.Scene {
       const gy = gv.container.y;
       const rot = gv.body.rotation;
       const chasing = gv.icon.text === '!';
+      if (gv.rooted) continue; // snared guards see nothing
       cone(gx, gy, rot, chasing ? Math.PI * 0.6 : GUARD.visionFov, GUARD.visionRange * (1 + 0.08 * level), chasing ? 0xff3b5c : 0xfff3b0, chasing ? 0.12 : 0.06);
     }
 
@@ -735,6 +745,7 @@ export class HeistScene extends Phaser.Scene {
       const d = D(l.x, l.y);
       if (d > INTERACT_RANGE) continue;
       const def = LOOT[l.type];
+      const secs = def.collectSeconds / (info.classId === 'orbit' && self.abilityActiveUntil > now ? GRAVITY_COLLECT_MULT : 1);
       const fits = self.weight + def.weight <= self.capacity;
       out.push({
         target: { kind: 'loot', id: l.id },
@@ -742,18 +753,18 @@ export class HeistScene extends Phaser.Scene {
         prompt: {
           key: `loot${l.id}`,
           text: `Steal ${def.name} · ${formatMoney(def.value)}`,
-          sub: fits ? `${def.collectSeconds}s · weight ${def.weight} · ${def.rarity}` : `Bag full – needs ${def.weight} space (${self.weight}/${self.capacity}). Escape to bank loot.`,
+          sub: fits ? `${Number(secs.toFixed(1))}s · weight ${def.weight} · ${def.rarity}` : `Bag full – needs ${def.weight} space (${self.weight}/${self.capacity}). Escape to bank loot.`,
           ok: fits,
         },
       });
     }
-    GADGET_CRATES.forEach((c, i) => {
+    this.bank.gadgetCrates.forEach((c, i) => {
       const d = D(c.x, c.y);
       if (d > INTERACT_RANGE || !snap.crates[i]) return;
       const full = self.gadgets.length >= 3;
       out.push({ target: { kind: 'crate', id: i }, d, prompt: { key: `crate${i}`, text: 'Open gadget crate', sub: full ? 'Gadget slots full (3/3)' : 'Random gadget', ok: !full } });
     });
-    for (const dd of DOORS) {
+    for (const dd of this.bank.doors) {
       if (snap.doors[dd.id]) continue;
       const d = D(dd.ax, dd.ay);
       if (d > DOOR_INTERACT + (dd.kind === 'vault' ? 16 : 0)) continue;
@@ -772,7 +783,7 @@ export class HeistScene extends Phaser.Scene {
       out.push({ target: { kind: 'door', id: dd.id }, d: d - 10, prompt: { key: `door${dd.id}`, text: `${verb} ${dd.name} · ${secs.toFixed(1)}s`, sub, ok: true } });
     }
     snap.cameras.forEach((c) => {
-      const def = CAMERAS[c.id];
+      const def = this.bank.cameras[c.id];
       const d = D(def.x, def.y);
       if (d > CAMERA_INTERACT || c.disabled) return;
       const hacker = info.classId === 'hacker';
@@ -783,7 +794,7 @@ export class HeistScene extends Phaser.Scene {
       });
     });
     {
-      const d = D(SECURITY_CONSOLE.x, SECURITY_CONSOLE.y);
+      const d = D(this.bank.console.x, this.bank.console.y);
       if (d <= 64)
         out.push({
           target: { kind: 'console' },
@@ -796,7 +807,7 @@ export class HeistScene extends Phaser.Scene {
           },
         });
     }
-    const zone = EXTRACTIONS.find((e) => inExtraction(e, x, y));
+    const zone = this.bank.extractions.find((e) => inExtraction(e, x, y));
     if (zone) {
       out.push({
         target: { kind: 'extract', id: zone.id },
@@ -809,7 +820,6 @@ export class HeistScene extends Phaser.Scene {
         },
       });
     }
-    void now;
     if (out.length === 0) return null;
     out.sort((a, b) => a.d - b.d);
     return out[0];

@@ -1,6 +1,9 @@
 // Bridges the Socket.IO match stream to the Phaser scene and the React HUD.
 import {
   angleDiff,
+  BANKS,
+  type BankDef,
+  type DoorState,
   type GameEvent,
   type GuardNet,
   type InteractTarget,
@@ -77,6 +80,15 @@ export class GameClient {
     if (this.offsetSamples.length > 30) this.offsetSamples.shift();
     // The largest sample is the one with the least network delay.
     this.offset = Math.max(...this.offsetSamples);
+  }
+
+  get bank(): BankDef {
+    return BANKS[this.init.bank];
+  }
+
+  /** Collision state for the shared movement and sight helpers. */
+  get doorState(): DoorState {
+    return { grid: this.bank.grid, open: this.latest.doors };
   }
 
   serverNow() {

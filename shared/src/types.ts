@@ -1,4 +1,5 @@
 import type { ClassId, Difficulty, GadgetType, LootType, MatchDuration } from './constants';
+import type { BankId } from './map';
 
 // ── Profiles ─────────────────────────────────────────────────
 export interface Avatar {
@@ -23,6 +24,7 @@ export interface LeaderboardEntry extends ProfileStats {
 export type RoomStatus = 'lobby' | 'countdown' | 'playing';
 
 export interface RoomSettings {
+  bank: BankId;
   maxPlayers: number;
   duration: MatchDuration;
   difficulty: Difficulty;
@@ -100,6 +102,7 @@ export interface GuardNet {
   dir: number;
   state: GuardState;
   alert: number; // 0..1 suspicion
+  rooted?: boolean; // held in place by Bramble
 }
 
 export interface CameraNet {
@@ -168,6 +171,7 @@ export interface SelfState {
 
 export interface MatchInit {
   matchId: string;
+  bank: BankId;
   you: string;
   serverNow: number;
   prepEndsAt: number;

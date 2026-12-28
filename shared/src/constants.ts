@@ -44,7 +44,7 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 };
 
 // ── Character classes ────────────────────────────────────────
-export type ClassId = 'hacker' | 'ghost' | 'muscle' | 'scout';
+export type ClassId = 'hacker' | 'ghost' | 'muscle' | 'scout' | 'tock' | 'bramble' | 'paperwing' | 'orbit' | 'foghorn';
 
 export interface ClassDef {
   id: ClassId;
@@ -152,8 +152,96 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perks: ['Sees loot through darkness', 'Wider vision radius', 'Capacity 12'],
     stats: { speed: 3, stealth: 3, capacity: 3, tech: 3 },
   },
+  tock: {
+    id: 'tock',
+    name: 'Tock',
+    tagline: 'Always one second ahead',
+    description: 'A runaway clockwork courier who skips the moments in between. Quick, brittle, and gone before you blink.',
+    color: 0xf2b84b,
+    speed: 1.08,
+    capacity: 9,
+    hackSpeed: 1.1,
+    forceSpeed: 0.8,
+    detectionMult: 1.0,
+    noiseRadius: 50,
+    ability: { name: 'Skip a Beat', description: 'Jump up to 5 tiles in the direction you are facing. Stops at walls and closed doors.', cooldown: 13, duration: 0.4 },
+    perks: ['Fastest on foot', 'Shortest cooldown', 'Capacity 9'],
+    stats: { speed: 5, stealth: 3, capacity: 1, tech: 3 },
+  },
+  bramble: {
+    id: 'bramble',
+    name: 'Bramble',
+    tagline: 'Every rose has a getaway plan',
+    description: 'A masked gardener whose briars burst through any floor. Holds the guards still while the crew walks past.',
+    color: 0xf472a8,
+    speed: 0.98,
+    capacity: 12,
+    hackSpeed: 0.9,
+    forceSpeed: 1.3,
+    detectionMult: 0.95,
+    noiseRadius: 42,
+    ability: { name: 'Briar Snare', description: 'Roots every guard within 6 tiles for 4s. Rooted guards cannot see or arrest anyone.', cooldown: 25, duration: 4 },
+    perks: ['Stops guards cold', 'Good at prying doors', 'Capacity 12'],
+    stats: { speed: 3, stealth: 3, capacity: 3, tech: 2 },
+  },
+  paperwing: {
+    id: 'paperwing',
+    name: 'Paperwing',
+    tagline: 'Folds under no pressure',
+    description: 'An origami escape artist who sends rustling paper birds to make trouble somewhere else.',
+    color: 0xff7a59,
+    speed: 1.04,
+    capacity: 10,
+    hackSpeed: 1.0,
+    forceSpeed: 0.7,
+    detectionMult: 0.75,
+    noiseRadius: 30,
+    ability: { name: 'Paper Flock', description: 'Releases 3 noisy paper birds in different directions. Nearby guards go to investigate them.', cooldown: 21, duration: 6 },
+    perks: ['Detected 25% slower', 'Light footsteps', 'Capacity 10'],
+    stats: { speed: 4, stealth: 4, capacity: 2, tech: 2 },
+  },
+  orbit: {
+    id: 'orbit',
+    name: 'Orbit',
+    tagline: 'What falls to me is mine',
+    description: 'Carries a pocket-sized moon with real pull. Heavy loot practically climbs into the bag.',
+    color: 0x7c8cff,
+    speed: 0.96,
+    capacity: 14,
+    hackSpeed: 1.0,
+    forceSpeed: 1.0,
+    detectionMult: 1.05,
+    noiseRadius: 46,
+    ability: { name: 'Gravity Well', description: 'For 7s you grab loot 3× faster.', cooldown: 24, duration: 7 },
+    perks: ['Clears a room in seconds', 'Capacity 14', 'Slightly slower'],
+    stats: { speed: 2, stealth: 3, capacity: 4, tech: 3 },
+  },
+  foghorn: {
+    id: 'foghorn',
+    name: 'Foghorn',
+    tagline: 'Visibility: poor',
+    description: 'A salvage diver in a patched copper suit who brings the weather along. Slow, sturdy and hard to find.',
+    color: 0x3fb8a8,
+    speed: 0.94,
+    capacity: 15,
+    hackSpeed: 0.9,
+    forceSpeed: 1.4,
+    detectionMult: 1.1,
+    noiseRadius: 56,
+    ability: { name: 'Fog Bank', description: 'Fills a wide area with fog for 9s. Security cannot see anyone inside, rivals included.', cooldown: 27, duration: 9 },
+    perks: ['Cover for the whole room', 'Good at prying doors', 'Capacity 15'],
+    stats: { speed: 2, stealth: 3, capacity: 5, tech: 1 },
+  },
 };
-export const CLASS_IDS: ClassId[] = ['hacker', 'ghost', 'muscle', 'scout'];
+export const CLASS_IDS: ClassId[] = ['hacker', 'ghost', 'muscle', 'scout', 'tock', 'bramble', 'paperwing', 'orbit', 'foghorn'];
+
+// Ability tuning used by the server and by client visuals.
+export const BLINK_DISTANCE = 160;
+export const SNARE_RADIUS = 192;
+export const FLOCK_DISTANCE = 150;
+export const FLOCK_LURE_RADIUS = 340;
+export const GRAVITY_COLLECT_MULT = 3;
+export const FOG_RADIUS = 150;
 
 // ── Loot ─────────────────────────────────────────────────────
 export type LootType = 'cash' | 'jewellery' | 'gold' | 'diamond' | 'artifact' | 'secret';

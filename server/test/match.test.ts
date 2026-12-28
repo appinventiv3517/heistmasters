@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DOORS, EXTRACTIONS, extractionRect, LOOT, SECURITY_CONSOLE } from '@heist/shared';
+import { BANK_IDS, BANKS, BLINK_DISTANCE, dist, extractionRect, LOOT, SNARE_RADIUS } from '@heist/shared';
 import { interactAndWait, makeMatch, walkTo } from './helpers';
+
+const { doors: DOORS, extractions: EXTRACTIONS, console: SECURITY_CONSOLE } = BANKS.meridian;
 
 const nearestLoot = (ctx: ReturnType<typeof makeMatch>, pid: string, filter: (t: string) => boolean = () => true) => {
   const p = ctx.match.players.get(pid)!;
@@ -146,5 +148,114 @@ describe('match simulation', () => {
     for (let i = 0; i < 80; i++) ctx.clock.tick();
     expect(ctx.match.ended).toBe(true);
     expect(ctx.log.results.winnerId).toBeNull(); // nobody banked anything
+  });
+});
+
+describe('hero abilities', () => {
+  const arm = (classId: 'tock' | 'bramble' | 'paperwing' | 'orbit' | 'foghorn') => {
+    const ctx = makeMatch(2, { guards: true, classes: [classId, 'scout'] });
+    const p = ctx.match.players.get('p0')!;
+    p.abilityReadyAt = 0;
+    return { ctx, p, use: () => ctx.match.handleAbility('p0', ctx.clock.now) };
+  };
+
+  it('Tock jumps ahead but never through a wall', () => {
+    const { ctx, p, use } = arm('tock');
+    const x = p.x;
+    const tp = p.tp;
+    p.dir = 0;
+    use();
+    expect(p.x - x).toBeCloseTo(BLINK_DISTANCE, 0);
+    expect(p.tp).toBe(tp + 1);
+    p.dir = Math.PI / 2; // the outer south wall
+    p.abilityReadyAt = 0;
+    use();
+    expect(p.y).toBeLessThan(43 * 32);
+    ctx.clock.tick();
+  });
+
+  it('Bramble holds nearby guards still, then they recover', () => {
+    const { ctx, p, use } = arm('bramble');
+    const near = ctx.match.debugGuards()[0];
+    p.x = near.x + SNARE_RADIUS - 20;
+    p.y = near.y;
+    use();
+    const at = { x: near.x, y: near.y };
+    for (let i = 0; i < 60; i++) ctx.clock.tick();
+    expect(near.toNet().rooted).toBe(true);
+    expect({ x: near.x, y: near.y }).toEqual(at);
+    p.x = 32 * 32;
+    p.y = 40 * 32;
+    for (let i = 0; i < 120; i++) ctx.clock.tick();
+    expect(near.toNet().rooted).toBeUndefined();
+    expect(dist(near.x, near.y, at.x, at.y)).toBeGreaterThan(5);
+  });
+
+  it('Paperwing lures nearby guards with three decoys', () => {
+    const { ctx, p, use } = arm('paperwing');
+    const g = ctx.match.debugGuards()[0];
+    p.x = g.x + 150;
+    p.y = g.y;
+    use();
+    expect((ctx.match as any).decoys).toHaveLength(3);
+    expect(g.state).toBe('investigate');
+  });
+
+  it('Orbit collects three times faster while Gravity Well is active', () => {
+    const { ctx, p, use } = arm('orbit');
+    const loot = nearestLoot(ctx, 'p0');
+    p.x = loot.x;
+    p.y = loot.y;
+    ctx.match.handleInteract('p0', { kind: 'loot', id: loot.id }, ctx.clock.now);
+    const normal = p.action!.duration;
+    use();
+    ctx.match.handleInteract('p0', { kind: 'loot', id: loot.id }, ctx.clock.now);
+    expect(p.action!.duration).toBeCloseTo(normal / 3);
+  });
+
+  it('Foghorn hides everyone inside the fog', () => {
+    const { ctx, p, use } = arm('foghorn');
+    const other = ctx.match.players.get('p1')!;
+    expect(ctx.match.isHidden(other, ctx.clock.now)).toBe(false);
+    use();
+    expect(ctx.match.isHidden(p, ctx.clock.now)).toBe(true);
+    expect(ctx.match.isHidden(other, ctx.clock.now)).toBe(true);
+  });
+});
+
+describe.each(BANK_IDS)('a full heist at %s', (bank) => {
+  it('can be robbed: open the vault, grab a secret item, escape', () => {
+    const ctx = makeMatch(2, { guards: false, bank, duration: 360 });
+    const def = BANKS[bank];
+    const vault = def.doors.find((d) => d.kind === 'vault')!;
+    // Stand on whichever side of the vault door is outside the vault.
+    const room = def.rooms.find((r) => r.id === 'vault')!;
+    const outside = room.y1 > vault.y1 ? -36 : 36;
+    expect(walkTo(ctx, 'p0', vault.ax, vault.ay + outside, 60)).toBe(true);
+    interactAndWait(ctx, 'p0', { kind: 'door', id: vault.id }, 4.2);
+    const secret = nearestLoot(ctx, 'p0', (t) => t === 'secret');
+    expect(walkTo(ctx, 'p0', secret.x, secret.y, 60)).toBe(true);
+    interactAndWait(ctx, 'p0', { kind: 'loot', id: secret.id }, LOOT.secret.collectSeconds);
+    const exit = extractionRect(def.extractions[1]);
+    expect(walkTo(ctx, 'p0', exit.x + exit.w / 2, exit.y + exit.h / 2, 90)).toBe(true);
+    interactAndWait(ctx, 'p0', { kind: 'extract', id: 1 }, 3.2);
+    expect(ctx.match.players.get('p0')!.secured).toBe(LOOT.secret.value);
+  });
+
+  it('leaves the starting area alone until someone makes trouble', () => {
+    const ctx = makeMatch(8, { bank, difficulty: 'hard', duration: 360 });
+    for (let i = 0; i < 20 * 90; i++) ctx.clock.tick();
+    expect([...ctx.match.players.values()].filter((p) => p.everDetected).map((p) => p.id)).toEqual([]);
+  });
+
+  it('guards keep patrolling without getting stuck', () => {
+    const ctx = makeMatch(2, { bank, duration: 360 });
+    const guards = ctx.match.debugGuards();
+    const seen = guards.map(() => new Set<string>());
+    for (let i = 0; i < 20 * 60; i++) {
+      ctx.clock.tick();
+      guards.forEach((g, k) => seen[k]?.add(`${Math.floor(g.x / 64)},${Math.floor(g.y / 64)}`));
+    }
+    seen.forEach((s, k) => expect(s.size, `guard ${k}`).toBeGreaterThan(5));
   });
 });

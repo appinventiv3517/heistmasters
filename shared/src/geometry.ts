@@ -2,9 +2,13 @@
 // the authoritative server simulation. Both sides MUST use these functions so
 // that legitimate client movement always validates on the server.
 import { TILE } from './constants';
-import { getFacilityGrid, MAP_H, MAP_W, Tile } from './map';
+import { MAP_H, MAP_W, Tile, type FacilityGrid } from './map';
 
-export type DoorState = ReadonlyArray<boolean>; // index = door id, true = open
+/** Collision state of one running match: which bank it is in and which doors are open. */
+export interface DoorState {
+  readonly grid: FacilityGrid;
+  readonly open: ReadonlyArray<boolean>; // index = door id
+}
 
 export interface Vec {
   x: number;
@@ -38,22 +42,22 @@ export function pointSegmentDistance(px: number, py: number, x1: number, y1: num
 /** Is tile (tx,ty) solid for movement? */
 export function tileSolid(tx: number, ty: number, doors: DoorState): boolean {
   if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
-  const g = getFacilityGrid();
+  const g = doors.grid;
   const i = ty * MAP_W + tx;
   if (g.tiles[i] !== Tile.Floor) return true;
   const d = g.doors[i];
-  return d > 0 && !doors[d - 1];
+  return d > 0 && !doors.open[d - 1];
 }
 
 /** Does tile (tx,ty) block sight? */
 export function tileOpaque(tx: number, ty: number, doors: DoorState): boolean {
   if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
-  const g = getFacilityGrid();
+  const g = doors.grid;
   const i = ty * MAP_W + tx;
   const t = g.tiles[i];
   if (t === Tile.Wall || t === Tile.Tall) return true;
   const d = g.doors[i];
-  return d > 0 && !doors[d - 1];
+  return d > 0 && !doors.open[d - 1];
 }
 
 export function circleCollides(x: number, y: number, r: number, doors: DoorState): boolean {

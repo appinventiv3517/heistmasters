@@ -3,7 +3,7 @@ import { Avatar } from '../components/Avatar';
 import { Logo } from '../components/Logo';
 import { Button, Spinner } from '../components/ui';
 import { ClassPortrait } from '../components/ClassPortrait';
-import { CLASS_IDS, formatMoney } from '@heist/shared';
+import { BANK_IDS, CLASS_IDS, CLASSES, formatMoney } from '@heist/shared';
 
 function ConnectionPill() {
   const connection = useApp((s) => s.connection);
@@ -49,7 +49,7 @@ export function MainMenu() {
           <section className="animate-rise">
             <Logo />
             <p className="mt-6 max-w-md text-base leading-relaxed text-steel-300 sm:text-lg">
-              2–8 rival crews. One heavily guarded bank. Steal the most, dodge security, sabotage your rivals — and <span className="text-loot">escape before you get caught</span>.
+              2–8 rival crews. Four heavily guarded banks, from marble halls to orbit. Steal the most, dodge security, sabotage your rivals — and <span className="text-loot">escape before you get caught</span>.
             </p>
             <div className="mt-8 flex max-w-sm flex-col gap-3">
               <Button variant="primary" size="lg" disabled={disabled} onClick={() => quickPlay()}>
@@ -84,19 +84,19 @@ export function MainMenu() {
 
           <section className="hidden lg:block">
             <div className="panel relative overflow-hidden p-6">
-              <div className="label mb-4">Choose your specialist</div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="label mb-4">Choose your character</div>
+              <div className="grid grid-cols-3 gap-3">
                 {CLASS_IDS.map((c, i) => (
-                  <div key={c} className="animate-rise rounded-xl border border-white/5 bg-black/20 p-3" style={{ animationDelay: `${i * 80}ms` }}>
+                  <div key={c} className="animate-rise rounded-xl border border-white/5 bg-black/20 p-3" style={{ animationDelay: `${i * 50}ms` }}>
                     <ClassPortrait classId={c} size={56} />
-                    <div className="mt-2 font-display text-sm font-bold uppercase text-white">{c}</div>
+                    <div className="mt-2 font-display text-sm font-bold uppercase text-white">{CLASSES[c].name}</div>
                   </div>
                 ))}
               </div>
               <div className="mt-5 grid grid-cols-3 gap-2 text-center">
                 {[
                   ['$12,000', 'Secret vault item'],
-                  ['4:30', 'Per heist'],
+                  [String(BANK_IDS.length), 'Banks to rob'],
                   ['2–8', 'Players'],
                 ].map(([v, k]) => (
                   <div key={k} className="rounded-xl bg-white/[0.03] p-3">

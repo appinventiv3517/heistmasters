@@ -1,9 +1,11 @@
 // A Room is an isolated multiplayer session: lobby → countdown → match → results → lobby.
 import {
   CLASS_IDS,
+  DEFAULT_BANK,
   DEFAULT_MATCH_DURATION,
   DISCONNECT_GRACE_LOBBY_MS,
   DISCONNECT_GRACE_MATCH_MS,
+  isBankId,
   LOBBY_COUNTDOWN_SECONDS,
   MATCH_DURATIONS,
   MAX_PLAYERS,
@@ -42,8 +44,9 @@ export interface Member {
 }
 
 export function sanitizeSettings(input: Partial<RoomSettings> | undefined, base?: RoomSettings): RoomSettings {
-  const s: RoomSettings = base ? { ...base } : { maxPlayers: MAX_PLAYERS, duration: DEFAULT_MATCH_DURATION, difficulty: 'normal', isPublic: false };
+  const s: RoomSettings = base ? { ...base } : { bank: DEFAULT_BANK, maxPlayers: MAX_PLAYERS, duration: DEFAULT_MATCH_DURATION, difficulty: 'normal', isPublic: false };
   if (!input || typeof input !== 'object') return s;
+  if (isBankId(input.bank)) s.bank = input.bank;
   if (Number.isInteger(input.maxPlayers)) s.maxPlayers = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, input.maxPlayers!));
   if ((MATCH_DURATIONS as readonly number[]).includes(input.duration as number)) s.duration = input.duration!;
   if (['easy', 'normal', 'hard'].includes(input.difficulty as string)) s.difficulty = input.difficulty as Difficulty;
@@ -245,7 +248,7 @@ export class Room {
     const matchId = shortId();
     this.match = new Match(
       participants.map((m) => ({ id: m.id, profileId: m.profileId, name: m.name, avatar: m.avatar, classId: m.classId, color: m.color })),
-      { matchId, duration: this.settings.duration, difficulty: this.settings.difficulty, prepSeconds: this.opts.prepSeconds },
+      { matchId, duration: this.settings.duration, difficulty: this.settings.difficulty, bank: this.settings.bank, prepSeconds: this.opts.prepSeconds },
       {
         events: (e) => this.io.toRoom(this.matchChannel, 'match:events', e),
         snapshot: (s) => this.io.toRoom(this.matchChannel, 'match:snapshot', s),

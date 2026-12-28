@@ -87,6 +87,106 @@ function drawThief(g: G, cls: ClassId, frame: number) {
   }
 }
 
+/** Heroes with their own silhouette. Same 48×48 canvas, facing east. */
+function drawHero(g: G, cls: ClassId, frame: number) {
+  const c = CLASSES[cls].color;
+  const px = (pts: [number, number][]) => g.fillPoints(pts.map(([x, y]) => ({ x, y })), true);
+  g.fillStyle(0x000000, 0.35);
+  g.fillEllipse(24, 27, 32, 28);
+  drawFeet(g, frame, 0x111318);
+  if (cls === 'tock') {
+    // Round brass body with a wind-up key on the back and a clock for a face.
+    g.fillStyle(0x7a4a1e, 1);
+    g.fillRoundedRect(2, 21, 9, 6, 2);
+    g.fillCircle(3, 19, 4);
+    g.fillCircle(3, 29, 4);
+    g.fillStyle(0x2d6f6a, 1);
+    g.fillCircle(21, 24, 14);
+    g.fillStyle(c, 1);
+    g.fillCircle(28, 11, 4);
+    g.fillCircle(28, 37, 4);
+    g.fillCircle(26, 24, 10);
+    g.fillStyle(0xfff6df, 1);
+    g.fillCircle(26, 24, 7.5);
+    g.lineStyle(2, 0x3a2418, 1);
+    const a = frame * 1.4;
+    g.lineBetween(26, 24, 26 + Math.cos(a) * 6, 24 + Math.sin(a) * 6);
+    g.lineBetween(26, 24, 30, 24);
+  } else if (cls === 'bramble') {
+    // Leaf cape and a rose in full bloom as the mask.
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI * (0.62 + i * 0.19);
+      g.fillStyle(i % 2 ? 0x2f6f3f : 0x3f8f4f, 1);
+      g.fillEllipse(20 + Math.cos(a) * 9, 24 + Math.sin(a) * 11, 16, 12);
+    }
+    g.fillStyle(0x5a3a28, 1);
+    g.fillCircle(30, 11, 4);
+    g.fillCircle(30, 37, 4);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      g.fillStyle(i % 2 ? c : 0xd94f8a, 1);
+      g.fillCircle(26 + Math.cos(a) * 6, 24 + Math.sin(a) * 6, 5);
+    }
+    g.fillStyle(0x8f2456, 1);
+    g.fillCircle(26, 24, 4.5);
+    g.fillStyle(0xfff3b0, 1);
+    g.fillRect(29, 20, 2, 2);
+    g.fillRect(29, 26, 2, 2);
+  } else if (cls === 'paperwing') {
+    // Folded paper wings that flap as they run.
+    const f = frame === 0 ? 0 : frame === 1 ? 3 : -3;
+    g.fillStyle(0xf7efe2, 1);
+    px([[30, 22], [12, 4 + f], [6, 14 + f], [16, 24]]);
+    g.fillStyle(0xe0d3bf, 1);
+    px([[30, 26], [12, 44 - f], [6, 34 - f], [16, 24]]);
+    g.fillStyle(c, 1);
+    px([[36, 24], [20, 14], [12, 24], [20, 34]]);
+    g.fillStyle(0xc94f33, 1);
+    px([[36, 24], [12, 24], [20, 34]]);
+    g.fillStyle(0x2b2140, 1);
+    g.fillCircle(28, 21, 1.8);
+    g.fillCircle(28, 27, 1.8);
+  } else if (cls === 'orbit') {
+    // Dark star-suit, planet helmet, and a little moon that circles with each step.
+    g.fillStyle(0x1b1c46, 1);
+    g.fillRoundedRect(11, 9, 20, 30, 10);
+    g.fillStyle(0x2f3180, 1);
+    g.fillRoundedRect(14, 12, 14, 24, 7);
+    g.fillStyle(c, 1);
+    g.fillCircle(26, 24, 9);
+    g.fillStyle(0xb9c2ff, 1);
+    g.fillRect(19, 21, 14, 2);
+    g.fillRect(18, 26, 15, 2);
+    g.lineStyle(2.5, 0xffc27a, 1);
+    g.strokeEllipse(26, 24, 11, 32);
+    g.fillStyle(0xfff4d6, 1);
+    const a = -0.6 + frame * 0.6;
+    g.fillCircle(26 + Math.cos(a) * 15, 24 + Math.sin(a) * 15, 3.5);
+  } else {
+    // Foghorn: broad canvas suit, copper dive helmet, twin air tanks.
+    g.fillStyle(0x24343a, 1);
+    g.fillRoundedRect(5, 13, 10, 9, 4);
+    g.fillRoundedRect(5, 26, 10, 9, 4);
+    g.fillStyle(0x5e6d5a, 1);
+    g.fillRoundedRect(12, 7, 19, 34, 9);
+    g.fillStyle(c, 1);
+    g.fillRect(17, 8, 4, 32);
+    g.fillStyle(0x33424a, 1);
+    g.fillCircle(31, 9, 5);
+    g.fillCircle(31, 39, 5);
+    g.fillStyle(0xb5673a, 1);
+    g.fillCircle(26, 24, 11);
+    g.fillStyle(0xe09a63, 1);
+    g.fillCircle(25, 23, 8);
+    g.fillStyle(0x12343a, 1);
+    g.fillCircle(32, 24, 5);
+    g.fillStyle(0xa9fff2, 1);
+    g.fillCircle(33, 22.5, 2);
+  }
+}
+
+const HERO_ART: ClassId[] = ['tock', 'bramble', 'paperwing', 'orbit', 'foghorn'];
+
 function drawGuard(g: G, frame: number) {
   g.fillStyle(0x000000, 0.35);
   g.fillEllipse(24, 27, 30, 26);
@@ -223,7 +323,7 @@ function radial(scene: Phaser.Scene, key: string, size: number, stops: [number, 
 
 export function generateTextures(scene: Phaser.Scene) {
   for (const cls of Object.keys(CLASSES) as ClassId[]) {
-    for (let f = 0; f < 3; f++) gen(scene, `thief_${cls}_${f}`, 48, 48, (g) => drawThief(g, cls, f));
+    for (let f = 0; f < 3; f++) gen(scene, `thief_${cls}_${f}`, 48, 48, (g) => (HERO_ART.includes(cls) ? drawHero(g, cls, f) : drawThief(g, cls, f)));
   }
   for (let f = 0; f < 3; f++) gen(scene, `guard_${f}`, 48, 48, (g) => drawGuard(g, f));
   for (const t of Object.keys(LOOT) as LootType[]) gen(scene, `loot_${t}`, 36, 36, (g) => drawLoot(g, t));

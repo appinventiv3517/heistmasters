@@ -15,8 +15,8 @@ predicts. No paid services, accounts or API keys are needed.
 |---|---|
 | **Rooms** | 6-character room codes, invite links (`/?room=CODE`), public quick-play matchmaking, host settings (2–8 players, 3:00 / 4:30 / 6:00, 3 security levels, public/private), ready states, host kick (banned from rejoining), host migration, duplicate-session protection |
 | **Lobby** | Live player cards, class selection, copy code / copy link / native share, start countdown with roster |
-| **Classes** | Hacker (System Override), Ghost (Vanish), Muscle (Adrenaline), Scout (Recon Pulse) – each with stats, perks, ability + cooldown |
-| **Map** | 64×44-tile bank: main entrance, security room (console), central corridor, vault (vault door), server room, storage, laser gallery, deposit boxes, executive offices, teller hall, two patrol corridors, loading dock, underground parking, emergency exit |
+| **Characters** | Hacker (System Override), Ghost (Vanish), Muscle (Adrenaline), Scout (Recon Pulse), Tock (Skip a Beat), Bramble (Briar Snare), Paperwing (Paper Flock), Orbit (Gravity Well), Foghorn (Fog Bank) – each with stats, perks, ability + cooldown |
+| **Banks** | Four 64×44-tile banks, chosen by the host (Play Now rooms pick one at random): **First Meridian Reserve** (city bank), **Deepwater Depository** (sea floor), **Starfall Orbital Reserve** (space station) and **The Clockwork Mint** (clock tower). First Meridian has a main entrance, security room (console), central corridor, vault (vault door), server room, storage, laser gallery, deposit boxes, executive offices, teller hall, two patrol corridors, loading dock, underground parking, emergency exit |
 | **Loot** | Cash $500 → Secret Vault Item $12,000 with value, grab time, weight and rarity; bag capacity per class; dropped loot can be picked up by anyone |
 | **Security** | Sweeping cameras with ray-cast vision cones, guards with patrol → investigate → chase → return AI and A* pathfinding, timed laser grids, security console, global 0–100 % alarm with 4 levels and reinforcements |
 | **PvP** | EMP, Smoke Bomb, Decoy, Stun Gadget (target drops 40 % of carried loot); 3-slot inventory, crates that restock, cooldowns and stun immunity |
@@ -97,12 +97,19 @@ npm run typecheck
 npm test
 ```
 
-The test suite covers map validity (every loot spawn/route reachable), loot collection,
+The test suite covers the validity of every bank (loot, exits and guard routes reachable, vault sealed, a full robbery), loot collection,
 duplicate-collection prevention, speed-hack and wall-clip rejection, capacity limits, door hacking,
 stuns, guard detection/arrest/respawn, extraction (including double-extract prevention), scoring
 tie-breakers and achievements, plus Socket.IO integration tests for create/join/start, error codes
 (not found, full, in progress, kicked), session de-duplication and reconnection, an 8-player room
 and two simultaneous rooms with isolated state.
+
+## Adding a bank
+
+Banks live in `shared/src/banks/`. Copy an existing file, change the layout and theme, then add the new
+id to `BankId` in `shared/src/map.ts` and register it in `shared/src/banks/index.ts`. The lobby picker,
+floor plans, server and tests pick it up from there. Doors must be one tile tall. Run `npm test`: it
+reports blocked loot, unreachable exits and broken guard routes with their tile coordinates.
 
 ## Testing multiplayer locally
 
@@ -200,5 +207,5 @@ PORT=8080 NODE_ENV=production npm start
   (> 300 ms) occasional small position corrections can be visible.
 - The full loot layout is sent to clients for rendering (it is hidden by the darkness overlay, but
   a determined player could inspect it). All gameplay outcomes are still decided on the server.
-- One map. Guards use a deliberately simple, learnable state machine and do not open doors.
+- Guards use a deliberately simple, learnable state machine and do not open doors.
 - Audio is synthesised with the Web Audio API; there is no music track.

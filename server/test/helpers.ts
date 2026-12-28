@@ -1,4 +1,4 @@
-import { CLASSES, computeSpeed, moveCircle, PLAYER_RADIUS, type InteractTarget } from '@heist/shared';
+import { CLASSES, computeSpeed, moveCircle, PLAYER_RADIUS, type BankId, type Difficulty, type DoorState, type InteractTarget } from '@heist/shared';
 import { Match, type MatchHooks } from '../src/game/Match';
 import type { MatchPlayerSeed } from '../src/game/types';
 import { findPath } from '../src/security/pathfinding';
@@ -14,7 +14,7 @@ export function seeds(n: number, classes: MatchPlayerSeed['classId'][] = ['hacke
   }));
 }
 
-export function makeMatch(n = 2, opts: Partial<{ guards: boolean; duration: number; seed: number }> = {}) {
+export function makeMatch(n = 2, opts: Partial<{ guards: boolean; duration: number; seed: number; bank: BankId; difficulty: Difficulty; classes: MatchPlayerSeed['classId'][] }> = {}) {
   let s = opts.seed ?? 42;
   const rand = () => {
     s = (s * 1664525 + 1013904223) % 4294967296;
@@ -29,7 +29,7 @@ export function makeMatch(n = 2, opts: Partial<{ guards: boolean; duration: numb
     end: (r) => (log.results = r),
   };
   let now = 1_000_000;
-  const match = new Match(seeds(n), { matchId: 'test', duration: opts.duration ?? 270, difficulty: 'normal', prepSeconds: 0, rand }, hooks, now);
+  const match = new Match(seeds(n, opts.classes), { bank: opts.bank, matchId: 'test', duration: opts.duration ?? 270, difficulty: opts.difficulty ?? 'normal', prepSeconds: 0, rand }, hooks, now);
   if (opts.guards === false) match.debugGuards().length = 0;
   const clock = {
     get now() {
@@ -48,7 +48,7 @@ export function makeMatch(n = 2, opts: Partial<{ guards: boolean; duration: numb
 export function walkTo(ctx: ReturnType<typeof makeMatch>, pid: string, x: number, y: number, maxSeconds = 40): boolean {
   const { match, clock } = ctx;
   const p = match.players.get(pid)!;
-  const doors = (match as any).doorEffective as boolean[];
+  const doors = (match as any).doorState as DoorState;
   const path = findPath(p.x, p.y, x, y, doors);
   if (!path) return false;
   path.push({ x, y });

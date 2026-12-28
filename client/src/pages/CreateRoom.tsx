@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { DIFFICULTY_LABEL, MATCH_DURATIONS, MAX_PLAYERS, MIN_PLAYERS, formatClock, type Difficulty, type RoomSettings } from '@heist/shared';
+import { BANKS, DEFAULT_BANK, DIFFICULTY_LABEL, MATCH_DURATIONS, MAX_PLAYERS, MIN_PLAYERS, formatClock, type Difficulty, type RoomSettings } from '@heist/shared';
 import { useApp } from '../store/appStore';
+import { BankPicker } from '../components/BankPicker';
 import { Button, PageShell, Spinner } from '../components/ui';
 
 export function Segmented<T extends string | number>({ value, options, onChange, disabled }: { value: T; options: { v: T; label: string; hint?: string }[]; onChange: (v: T) => void; disabled?: boolean }) {
@@ -24,6 +25,10 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 export function SettingsEditor({ settings, onChange, disabled }: { settings: RoomSettings; onChange: (p: Partial<RoomSettings>) => void; disabled?: boolean }) {
   return (
     <div className="flex flex-col gap-5">
+      <div>
+        <div className="label mb-2">Target bank</div>
+        <BankPicker value={settings.bank} disabled={disabled} onChange={(bank) => onChange({ bank })} />
+      </div>
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="label">Max players</span>
@@ -78,7 +83,7 @@ export function CreateRoom() {
   const go = useApp((s) => s.go);
   const create = useApp((s) => s.createRoom);
   const busy = useApp((s) => s.busy);
-  const [settings, setSettings] = useState<RoomSettings>({ maxPlayers: 8, duration: 270, difficulty: 'normal', isPublic: false });
+  const [settings, setSettings] = useState<RoomSettings>({ bank: DEFAULT_BANK, maxPlayers: 8, duration: 270, difficulty: 'normal', isPublic: false });
   return (
     <PageShell title="Plan a heist" onBack={() => go('menu')}>
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
@@ -92,6 +97,7 @@ export function CreateRoom() {
               A unique 6-character room code and invite link are generated when you create the room. You control the start of the heist and can remove players from the lobby.
             </p>
             <ul className="mt-4 space-y-2 text-sm text-steel-300">
+              <li>• Target: {BANKS[settings.bank].name}</li>
               <li>• Up to {settings.maxPlayers} thieves</li>
               <li>• {formatClock(settings.duration)} heist with security escalation at halftime</li>
               <li>• {DIFFICULTY_LABEL[settings.difficulty]} security</li>

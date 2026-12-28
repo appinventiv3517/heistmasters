@@ -5,12 +5,19 @@
 // ─────────────────────────────────────────────────────────────
 import {
   ALARM,
+  BANKS,
+  BLINK_DISTANCE,
+  DEFAULT_BANK,
+  FLOCK_DISTANCE,
+  FLOCK_LURE_RADIUS,
+  FOG_RADIUS,
+  GRAVITY_COLLECT_MULT,
+  SNARE_RADIUS,
   alarmLevel,
   CAMERA_DISABLE_SECONDS,
   CAMERA_FOV,
   CAMERA_HACK_SECONDS,
   CAMERA_RANGE,
-  CAMERAS,
   CLASSES,
   circleCollides,
   computeSpeed,
@@ -20,39 +27,28 @@ import {
   dist,
   DOOR_FORCE_SECONDS,
   DOOR_HACK_SECONDS,
-  DOORS,
-  ESCALATION_LOOT,
   EXTRACT_SECONDS,
-  EXTRACTIONS,
   findFreeSpot,
   FINAL_ESCAPE_SECONDS,
   GADGET_CRATE_RESPAWN,
-  GADGET_CRATES,
   GADGET_TYPES,
   GADGET_USE_COOLDOWN,
   GADGETS,
   GUARD_RADIUS,
-  GUARD_ROUTE_ORDER,
-  GUARD_ROUTES,
   DIFFICULTY_GUARDS,
   inCone,
   inExtraction,
   INTERACT_RANGE,
-  LASERS,
   laserActiveAt,
   lineOfSight,
   LOOT,
-  LOOT_SPAWNS,
   MAX_GADGETS,
   moveCircle,
   NON_HACKER_FAIL_CHANCE,
   pathBlocked,
   PLAYER_RADIUS,
-  PLAYER_SPAWNS,
   pointSegmentDistance,
   PREP_SECONDS,
-  REINFORCEMENT_ROUTES,
-  SECURITY_CONSOLE,
   STUN_COOLDOWN,
   STUN_IMMUNITY,
   STUN_DROP_FRACTION,
@@ -60,7 +56,10 @@ import {
   ARREST_DROP_FRACTION,
   VAULT_FORCE_SECONDS,
   VAULT_HACK_SECONDS,
+  type BankDef,
+  type BankId,
   type CameraNet,
+  type DoorState,
   type Difficulty,
   type GameEvent,
   type InteractTarget,
@@ -81,6 +80,7 @@ import type { MatchPlayerSeed, PlayerAction, SLoot, SPlayer } from './types';
 export interface MatchOptions {
   duration: number; // seconds of heist time
   difficulty: Difficulty;
+  bank?: BankId;
   prepSeconds?: number;
   rand?: () => number;
   matchId: string;
@@ -135,6 +135,7 @@ export class Match {
   readonly endsAt: number;
   readonly duration: number;
   readonly difficulty: Difficulty;
+  readonly bank: BankDef;
   phase: Phase = 'prep';
   alarm = 0;
   ended = false;
@@ -144,10 +145,12 @@ export class Match {
   private nextLootId = 1;
   private guards: Guard[] = [];
   private cameras: SCamera[];
-  private laserDisabledUntil: number[] = LASERS.map(() => 0);
-  private doorOpen: boolean[] = DOORS.map(() => false);
-  private doorTempUntil: number[] = DOORS.map(() => 0);
-  private doorEffective: boolean[] = DOORS.map(() => false);
+  private laserDisabledUntil: number[] = [];
+  private doorOpen: boolean[] = [];
+  private doorTempUntil: number[] = [];
+  private doorEffective: boolean[] = [];
+  /** Live view of the open doors for the shared collision helpers. */
+  private doorState: DoorState;
   private smokes: Smoke[] = [];
   private decoys: Decoy[] = [];
   private crates: Crate[];
@@ -170,13 +173,19 @@ export class Match {
     this.rand = opts.rand ?? Math.random;
     this.duration = opts.duration;
     this.difficulty = opts.difficulty;
+    this.bank = BANKS[opts.bank ?? DEFAULT_BANK];
+    this.laserDisabledUntil = this.bank.lasers.map(() => 0);
+    this.doorOpen = this.bank.doors.map(() => false);
+    this.doorTempUntil = this.bank.doors.map(() => 0);
+    this.doorEffective = this.bank.doors.map(() => false);
+    this.doorState = { grid: this.bank.grid, open: this.doorEffective };
     this.startedAt = now;
     this.heistStart = now + (opts.prepSeconds ?? PREP_SECONDS) * 1000;
     this.endsAt = this.heistStart + this.duration * 1000;
     this.lastUpdate = now;
 
     seeds.forEach((s, i) => {
-      const sp = PLAYER_SPAWNS[i % PLAYER_SPAWNS.length];
+      const sp = this.bank.playerSpawns[i % this.bank.playerSpawns.length];
       const cls = CLASSES[s.classId];
       this.players.set(s.id, {
         ...s,
@@ -216,13 +225,13 @@ export class Match {
       });
     });
 
-    for (const spawn of LOOT_SPAWNS) this.spawnFrom(spawn);
+    for (const spawn of this.bank.loot) this.spawnFrom(spawn);
     const guardCount = DIFFICULTY_GUARDS[this.difficulty];
-    GUARD_ROUTE_ORDER.slice(0, guardCount).forEach((ri, i) => {
-      this.guards.push(new Guard(GUARD_ROUTES[ri].points, i % 2));
+    this.bank.guardRoutes.slice(0, guardCount).forEach((route, i) => {
+      this.guards.push(new Guard(route.points, i % 2));
     });
-    this.cameras = CAMERAS.map((c) => ({ id: c.id, angle: c.base, phase: this.rand() * Math.PI * 2, disabledUntil: 0, alert: false }));
-    this.crates = GADGET_CRATES.map((c, id) => ({ id, x: c.x, y: c.y, availableAt: 0 }));
+    this.cameras = this.bank.cameras.map((c) => ({ id: c.id, angle: c.base, phase: this.rand() * Math.PI * 2, disabledUntil: 0, alert: false }));
+    this.crates = this.bank.gadgetCrates.map((c, id) => ({ id, x: c.x, y: c.y, availableAt: 0 }));
   }
 
   // ── Helpers ───────────────────────────────────────────────
@@ -291,7 +300,7 @@ export class Match {
   }
 
   private updateDoors(now: number) {
-    for (const d of DOORS) {
+    for (const d of this.bank.doors) {
       const want = this.doorOpen[d.id] || this.doorTempUntil[d.id] > now;
       const cur = this.doorEffective[d.id];
       if (want === cur) continue;
@@ -302,7 +311,7 @@ export class Match {
   }
 
   private doorOccupied(doorId: number) {
-    const d = DOORS[doorId];
+    const d = this.bank.doors[doorId];
     const x1 = d.x1 * TILE;
     const y1 = d.y1 * TILE;
     const x2 = (d.x2 + 1) * TILE;
@@ -330,7 +339,7 @@ export class Match {
     p.weight = p.inventory.reduce((s, i) => s + LOOT[i.type].weight, 0);
     const items: LootItemNet[] = [];
     for (const it of dropped) {
-      const spot = findFreeSpot(p.x, p.y, 8, this.doorEffective, this.rand);
+      const spot = findFreeSpot(p.x, p.y, 8, this.doorState, this.rand);
       const l: SLoot = { id: this.nextLootId++, type: it.type, x: spot.x, y: spot.y, dropped: true };
       this.loot.set(l.id, l);
       items.push(this.lootNet(l));
@@ -367,7 +376,7 @@ export class Match {
       ny = p.y + dy * k;
       corrected = true;
     }
-    if (d > 0 && (pathBlocked(p.x, p.y, nx, ny, PLAYER_RADIUS * 0.6, this.doorEffective) || circleCollides(nx, ny, PLAYER_RADIUS - 1.5, this.doorEffective))) {
+    if (d > 0 && (pathBlocked(p.x, p.y, nx, ny, PLAYER_RADIUS * 0.6, this.doorState) || circleCollides(nx, ny, PLAYER_RADIUS - 1.5, this.doorState))) {
       nx = p.x;
       ny = p.y;
       corrected = true;
@@ -400,11 +409,11 @@ export class Match {
         if (dist(p.x, p.y, l.x, l.y) > INTERACT_RANGE + 8) return deny('Too far away.');
         const def = LOOT[l.type];
         if (p.weight + def.weight > cls.capacity) return deny(`Bag full – ${def.name} needs ${def.weight} space. Extract to bank your loot.`);
-        action = { kind: 'collect', target: t, label: def.name, duration: def.collectSeconds * 1000, ax: l.x, ay: l.y, range: INTERACT_RANGE + 12, willFail: false };
+        action = { kind: 'collect', target: t, label: def.name, duration: (def.collectSeconds * 1000) / (p.classId === 'orbit' && p.abilityActiveUntil > now ? GRAVITY_COLLECT_MULT : 1), ax: l.x, ay: l.y, range: INTERACT_RANGE + 12, willFail: false };
         break;
       }
       case 'door': {
-        const d = DOORS[Number(t.id)];
+        const d = this.bank.doors[Number(t.id)];
         if (!d) return;
         if (this.doorEffective[d.id]) return deny('Already open.');
         if (dist(p.x, p.y, d.ax, d.ay) > DOOR_INTERACT_RANGE + (d.kind === 'vault' ? 16 : 0)) return deny('Too far away.');
@@ -431,21 +440,21 @@ export class Match {
         if (!c) return;
         if (p.classId !== 'hacker') return deny('Only a Hacker can disable cameras directly. Try an EMP or the security console.');
         if (c.disabledUntil > now) return deny('Camera already offline.');
-        const def = CAMERAS[c.id];
+        const def = this.bank.cameras[c.id];
         if (dist(p.x, p.y, def.x, def.y) > CAMERA_INTERACT_RANGE) return deny('Too far away.');
         action = { kind: 'camera', target: t, label: 'Disabling camera', duration: CAMERA_HACK_SECONDS * 1000, ax: def.x, ay: def.y, range: CAMERA_INTERACT_RANGE + 12, willFail: false };
         break;
       }
       case 'console': {
-        if (dist(p.x, p.y, SECURITY_CONSOLE.x, SECURITY_CONSOLE.y) > CONSOLE_RANGE) return deny('Too far away.');
+        if (dist(p.x, p.y, this.bank.console.x, this.bank.console.y) > CONSOLE_RANGE) return deny('Too far away.');
         const hacker = p.classId === 'hacker';
         action = {
           kind: 'console',
           target: t,
           label: 'Hacking security console',
           duration: (hacker ? CONSOLE_HACK_SECONDS / 2 : CONSOLE_HACK_SECONDS) * 1000,
-          ax: SECURITY_CONSOLE.x,
-          ay: SECURITY_CONSOLE.y,
+          ax: this.bank.console.x,
+          ay: this.bank.console.y,
           range: CONSOLE_RANGE + 16,
           willFail: !hacker && this.rand() < NON_HACKER_FAIL_CHANCE,
         };
@@ -461,7 +470,7 @@ export class Match {
         break;
       }
       case 'extract': {
-        const z = EXTRACTIONS[Number(t.id)];
+        const z = this.bank.extractions[Number(t.id)];
         if (!z) return;
         if (!inExtraction(z, p.x, p.y)) return deny('Step inside the extraction zone.');
         action = { kind: 'extract', target: t, label: `Escaping via ${z.name}`, duration: EXTRACT_SECONDS * 1000, ax: p.x, ay: p.y, range: 9999, willFail: false };
@@ -486,7 +495,42 @@ export class Match {
       p.devicesDisabled += n;
     } else if (p.classId === 'ghost') {
       for (const g of this.guards) if (g.chasingId === p.id) g.loseTarget();
+    } else if (p.classId === 'tock') {
+      this.blink(p);
+    } else if (p.classId === 'bramble') {
+      for (const g of this.guards) if (dist(g.x, g.y, p.x, p.y) <= SNARE_RADIUS) g.root(p.abilityActiveUntil);
+    } else if (p.classId === 'paperwing') {
+      // Fan out ahead and to both sides, never straight back at the player.
+      for (const spread of [0, -2, 2]) {
+        const a = p.dir + spread;
+        const m = moveCircle(p.x, p.y, Math.cos(a) * FLOCK_DISTANCE, Math.sin(a) * FLOCK_DISTANCE, 6, this.doorState);
+        this.placeDecoy(m.x, m.y, p.abilityActiveUntil, FLOCK_LURE_RADIUS);
+      }
+    } else if (p.classId === 'foghorn') {
+      this.placeSmoke(p.x, p.y, FOG_RADIUS, p.abilityActiveUntil, now);
     }
+  }
+
+  /** Short-range jump. Sweeps like normal movement so it can never pass through walls or doors. */
+  private blink(p: SPlayer) {
+    const m = moveCircle(p.x, p.y, Math.cos(p.dir) * BLINK_DISTANCE, Math.sin(p.dir) * BLINK_DISTANCE, PLAYER_RADIUS, this.doorState);
+    p.x = m.x;
+    p.y = m.y;
+    p.tp++;
+    p.moveBudget = 0;
+  }
+
+  private placeSmoke(x: number, y: number, r: number, until: number, now: number) {
+    this.smokes.push({ id: this.nextFxId++, x, y, r, until });
+    for (const g of this.guards) {
+      const target = g.chasingId ? this.players.get(g.chasingId) : null;
+      if (target && this.smokeAt(target.x, target.y, now)) g.loseTarget();
+    }
+  }
+
+  private placeDecoy(x: number, y: number, until: number, lureRadius: number) {
+    this.decoys.push({ id: this.nextFxId++, x, y, until });
+    for (const g of this.guards) if (g.state !== 'chase' && dist(g.x, g.y, x, y) < lureRadius) g.investigate({ x, y });
   }
 
   handleGadget(pid: string, slot: number, now: number) {
@@ -506,7 +550,7 @@ export class Match {
       for (const o of this.players.values()) {
         if (o.id === p.id || o.status !== 'active') continue;
         const d = dist(p.x, p.y, o.x, o.y);
-        if (d <= def.radius && d < bd && lineOfSight(p.x, p.y, o.x, o.y, this.doorEffective)) {
+        if (d <= def.radius && d < bd && lineOfSight(p.x, p.y, o.x, o.y, this.doorState)) {
           bd = d;
           target = o;
         }
@@ -525,17 +569,12 @@ export class Match {
       ex = target.x;
       ey = target.y;
     } else if (type === 'smoke') {
-      this.smokes.push({ id: this.nextFxId++, x: p.x, y: p.y, r: def.radius, until });
-      for (const g of this.guards) {
-        const target = g.chasingId ? this.players.get(g.chasingId) : null;
-        if (target && this.smokeAt(target.x, target.y, now)) g.loseTarget();
-      }
+      this.placeSmoke(p.x, p.y, def.radius, until, now);
     } else if (type === 'decoy') {
-      const m = moveCircle(p.x, p.y, Math.cos(p.dir) * 90, Math.sin(p.dir) * 90, 6, this.doorEffective);
+      const m = moveCircle(p.x, p.y, Math.cos(p.dir) * 90, Math.sin(p.dir) * 90, 6, this.doorState);
       ex = m.x;
       ey = m.y;
-      this.decoys.push({ id: this.nextFxId++, x: ex, y: ey, until });
-      for (const g of this.guards) if (g.state !== 'chase' && dist(g.x, g.y, ex, ey) < def.radius) g.investigate({ x: ex, y: ey });
+      this.placeDecoy(ex, ey, until, def.radius);
     } else if (type === 'emp') {
       p.devicesDisabled += this.disableElectronics(p.x, p.y, def.radius, until, p);
     }
@@ -549,7 +588,7 @@ export class Match {
     let n = 0;
     const cams: number[] = [];
     for (const c of this.cameras) {
-      const def = CAMERAS[c.id];
+      const def = this.bank.cameras[c.id];
       if (dist(def.x, def.y, x, y) <= radius) {
         if (c.disabledUntil < until) {
           c.disabledUntil = until;
@@ -559,13 +598,13 @@ export class Match {
       }
     }
     if (cams.length) this.emit({ type: 'cameras_disabled', cameraIds: cams, by: by.id });
-    LASERS.forEach((l, i) => {
+    this.bank.lasers.forEach((l, i) => {
       if (pointSegmentDistance(x, y, l.x1, l.y1, l.x2, l.y2) <= radius && this.laserDisabledUntil[i] < until) {
         this.laserDisabledUntil[i] = until;
         n++;
       }
     });
-    for (const d of DOORS) {
+    for (const d of this.bank.doors) {
       if (d.kind !== 'security') continue;
       if (dist(d.ax, d.ay, x, y) <= radius && !this.doorOpen[d.id] && this.doorTempUntil[d.id] < until) {
         this.doorTempUntil[d.id] = until;
@@ -639,11 +678,11 @@ export class Match {
     this.escalated = true;
     this.alarm = Math.max(this.alarm, ALARM.escalationFloor);
     // Security relocks every door – high-value rooms become harder to reach.
-    DOORS.forEach((d) => {
+    this.bank.doors.forEach((d) => {
       this.doorOpen[d.id] = false;
     });
     const items: LootItemNet[] = [];
-    for (const s of ESCALATION_LOOT) {
+    for (const s of this.bank.escalationLoot) {
       const l = this.spawnFrom(s);
       if (l) items.push(this.lootNet(l));
     }
@@ -652,7 +691,7 @@ export class Match {
   }
 
   private reinforce(index: number) {
-    const route = REINFORCEMENT_ROUTES[index];
+    const route = this.bank.reinforcementRoutes[index];
     if (!route) return;
     const g = new Guard(route.points, 0);
     this.guards.push(g);
@@ -664,7 +703,7 @@ export class Match {
       // Status timers.
       if (p.status === 'stunned' && now >= p.statusUntil) p.status = 'active';
       if (p.status === 'detained' && now >= p.statusUntil) {
-        const sp = PLAYER_SPAWNS[Math.floor(this.rand() * PLAYER_SPAWNS.length)];
+        const sp = this.bank.playerSpawns[Math.floor(this.rand() * this.bank.playerSpawns.length)];
         p.x = sp.x;
         p.y = sp.y;
         p.tp++;
@@ -710,7 +749,7 @@ export class Match {
       case 'crate':
         return this.crates[t.id].availableAt <= now && p.gadgets.length < MAX_GADGETS;
       case 'extract':
-        return inExtraction(EXTRACTIONS[t.id], p.x, p.y);
+        return inExtraction(this.bank.extractions[t.id], p.x, p.y);
       default:
         return true;
     }
@@ -730,7 +769,7 @@ export class Match {
         break;
       }
       case 'door': {
-        const d = DOORS[t.id];
+        const d = this.bank.doors[t.id];
         if (a.willFail) {
           this.addAlarm(ALARM.hackFail);
           this.emit({ type: 'hack_fail', playerId: p.id, x: Math.round(d.ax), y: Math.round(d.ay) });
@@ -775,7 +814,7 @@ export class Match {
         break;
       }
       case 'extract': {
-        const z = EXTRACTIONS[t.id];
+        const z = this.bank.extractions[t.id];
         const value = p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0);
         p.secured += value;
         p.inventory = [];
@@ -796,7 +835,7 @@ export class Match {
     const sweepMult = 1 + 0.15 * level + (this.escalated ? 0.2 : 0);
     const seenBy = new Map<string, number>();
     for (const c of this.cameras) {
-      const def = CAMERAS[c.id];
+      const def = this.bank.cameras[c.id];
       c.alert = false;
       if (c.disabledUntil > now) continue;
       c.phase += dt * def.speed * sweepMult * 2;
@@ -804,7 +843,7 @@ export class Match {
       for (const p of this.players.values()) {
         if (p.status !== 'active' || this.isHidden(p, now)) continue;
         if (!inCone(def.x, def.y, c.angle, CAMERA_FOV, CAMERA_RANGE, p.x, p.y)) continue;
-        if (!lineOfSight(def.x, def.y, p.x, p.y, this.doorEffective)) continue;
+        if (!lineOfSight(def.x, def.y, p.x, p.y, this.doorState)) continue;
         c.alert = true;
         if (!seenBy.has(p.id)) seenBy.set(p.id, c.id);
       }
@@ -831,11 +870,11 @@ export class Match {
   }
 
   private laserActive(i: number, now: number) {
-    return this.laserDisabledUntil[i] <= now && laserActiveAt(LASERS[i], this.elapsed(now), this.escalated);
+    return this.laserDisabledUntil[i] <= now && laserActiveAt(this.bank.lasers[i], this.elapsed(now), this.escalated);
   }
 
   private updateLasers(now: number) {
-    LASERS.forEach((l, i) => {
+    this.bank.lasers.forEach((l, i) => {
       if (!this.laserActive(i, now)) return;
       for (const p of this.players.values()) {
         if (p.status !== 'active' || now < p.laserCooldownUntil) continue;
@@ -853,7 +892,7 @@ export class Match {
     const players = [...this.players.values()];
     const ctx: GuardContext = {
       now,
-      doors: this.doorEffective,
+      doors: this.doorState,
       alarmLevel: alarmLevel(this.alarm),
       speedMult: DIFFICULTY_SPEED[this.difficulty],
       players,
@@ -948,7 +987,7 @@ export class Match {
       players,
       guards: this.guards.map((g) => g.toNet()),
       cameras,
-      lasers: LASERS.map((_, i) => this.isPlaying() && this.laserActive(i, now)),
+      lasers: this.bank.lasers.map((_, i) => this.isPlaying() && this.laserActive(i, now)),
       doors: [...this.doorEffective],
       crates: this.crates.map((c) => c.availableAt <= now),
       smokes: this.smokes.map((s) => ({ id: s.id, x: Math.round(s.x), y: Math.round(s.y), r: s.r, until: s.until })),
@@ -998,6 +1037,7 @@ export class Match {
     if (!p) return null;
     return {
       matchId: this.id,
+      bank: this.bank.id,
       you: pid,
       serverNow: now,
       prepEndsAt: this.heistStart,

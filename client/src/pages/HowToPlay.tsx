@@ -1,5 +1,6 @@
-import { CLASS_IDS, CLASSES, formatMoney, GADGET_TYPES, GADGETS, hex, LOOT, LOOT_TYPES, RARITY_COLOR } from '@heist/shared';
+import { BANK_IDS, BANKS, CLASS_IDS, CLASSES, formatMoney, GADGET_TYPES, GADGETS, hex, LOOT, LOOT_TYPES, RARITY_COLOR } from '@heist/shared';
 import { useApp } from '../store/appStore';
+import { BankPlan } from '../components/BankPicker';
 import { ClassPortrait } from '../components/ClassPortrait';
 import { PageShell } from '../components/ui';
 
@@ -114,8 +115,8 @@ export function HowToPlay() {
           </div>
         </section>
         <section className="panel p-5 lg:col-span-3">
-          <h2 className="heading mb-3 text-lg">Specialists</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <h2 className="heading mb-3 text-lg">Characters</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {CLASS_IDS.map((c) => (
               <div key={c} className="rounded-xl bg-black/20 p-4">
                 <div className="flex items-center gap-3">
@@ -135,6 +136,21 @@ export function HowToPlay() {
               </div>
             ))}
           </div>
+        </section>
+        <section className="panel p-5 lg:col-span-3">
+          <h2 className="heading mb-3 text-lg">Banks</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {BANK_IDS.map((id) => (
+              <div key={id} className="rounded-xl bg-black/20 p-4">
+                <BankPlan bank={id} className="block w-full" />
+                <div className="mt-3 font-display text-base font-bold uppercase" style={{ color: hex(BANKS[id].theme.accent) }}>
+                  {BANKS[id].name}
+                </div>
+                <p className="mt-1 text-xs text-steel-300">{BANKS[id].description}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-steel-400">The host picks the bank. Play Now rooms pick one at random.</p>
         </section>
       </div>
     </PageShell>

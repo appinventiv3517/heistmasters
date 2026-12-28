@@ -1,4 +1,5 @@
 import {
+  BANK_IDS,
   isRoomCode,
   normalizeRoomCode,
   type Avatar,
@@ -115,7 +116,7 @@ export class RoomManager {
       const res = this.join(s, open.code);
       if ('room' in res) return res.room;
     }
-    return this.create(s, { isPublic: true });
+    return this.create(s, { isPublic: true, bank: BANK_IDS[Math.floor(Math.random() * BANK_IDS.length)] });
   }
 
   leave(sessionId: string) {
