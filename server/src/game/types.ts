@@ -59,6 +59,9 @@ export interface SPlayer extends MatchPlayerSeed {
   stunImmuneUntil: number;
   abilityReadyAt: number;
   abilityActiveUntil: number;
+  rewindReadyAt: number;
+  /** Recent positions, oldest first, for rewinding. */
+  trail: { x: number; y: number; at: number }[];
   action: PlayerAction | null;
 
   exposure: number;

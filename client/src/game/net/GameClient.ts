@@ -188,6 +188,9 @@ export class GameClient {
   ability() {
     socket.emit('game:ability');
   }
+  rewind() {
+    socket.emit('game:rewind');
+  }
   gadget(slot: number) {
     socket.emit('game:gadget', { slot });
   }

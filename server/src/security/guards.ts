@@ -57,7 +57,7 @@ export class Guard {
   private heldUntil = 0;
   private held: GuardHold | null = null;
 
-  constructor(route: [number, number][], startIndex = 0) {
+  constructor(route: [number, number][], startIndex = 0, private police = false) {
     this.id = nextGuardId++;
     this.route = route.map(([tx, ty]) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }));
     const start = this.route[startIndex % this.route.length];
@@ -83,6 +83,7 @@ export class Guard {
       dir: Math.round(this.dir * 100) / 100,
       state: this.state,
       alert: Math.round(this.alert * 100) / 100,
+      police: this.police || undefined,
       held: this.held ?? undefined,
     };
   }

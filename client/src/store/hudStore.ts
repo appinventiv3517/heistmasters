@@ -100,5 +100,5 @@ export const inputState = {
   touchX: 0,
   touchY: 0,
   touchActive: false,
-  queued: [] as ('interact' | 'ability' | 'gadget' | 'cycle')[],
+  queued: [] as ('interact' | 'ability' | 'gadget' | 'cycle' | 'rewind')[],
 };

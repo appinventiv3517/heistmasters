@@ -49,6 +49,7 @@ export interface ClientToServerEvents {
   'game:interact': (p: InteractTarget) => void;
   'game:cancel': () => void;
   'game:ability': () => void;
+  'game:rewind': () => void;
   'game:gadget': (p: { slot: number }) => void;
   'game:sync': () => void;
 }

@@ -18,6 +18,8 @@ import {
   MELTDOWN_RADIUS,
   PINBALL_BOUNCES,
   PINBALL_RANGE,
+  REWIND_COOLDOWN,
+  REWIND_SECONDS,
   SNARE_RADIUS,
   alarmLevel,
   CAMERA_DISABLE_SECONDS,
@@ -221,6 +223,8 @@ export class Match implements BotWorld {
         stunImmuneUntil: 0,
         abilityReadyAt: this.heistStart + cls.ability.cooldown * 300,
         abilityActiveUntil: 0,
+        rewindReadyAt: this.heistStart + 5000,
+        trail: [],
         action: null,
         exposure: 0,
         cameraCooldownUntil: 0,
@@ -553,6 +557,27 @@ export class Match implements BotWorld {
     }
   }
 
+  /** Step back to where this player stood a few seconds ago; anyone chasing loses them. */
+  handleRewind(pid: string, now: number) {
+    const p = this.players.get(pid);
+    if (!p || !this.isPlaying() || p.status !== 'active') return;
+    if (now < p.rewindReadyAt) return this.hooks.deny(pid, 'Rewind recharging.');
+    // A door may have closed over an old position: use the oldest one that is still clear.
+    const start = p.trail.findIndex((t) => !circleCollides(t.x, t.y, PLAYER_RADIUS - 1.5, this.doorState));
+    const to = p.trail[start];
+    if (!to || dist(to.x, to.y, p.x, p.y) < 24) return this.hooks.deny(pid, 'Nothing to rewind – you have barely moved.');
+    const path = p.trail.slice(start).filter((_, i) => i % 4 === 0).map<[number, number]>((t) => [Math.round(t.x), Math.round(t.y)]).reverse();
+    p.x = to.x;
+    p.y = to.y;
+    p.tp++;
+    p.moveBudget = 0;
+    p.action = null;
+    p.trail = [];
+    p.rewindReadyAt = now + REWIND_COOLDOWN * 1000;
+    for (const g of this.guards) if (g.chasingId === p.id) g.loseTarget();
+    this.emit({ type: 'rewind', playerId: p.id, path });
+  }
+
   private nearestLockedDoor(x: number, y: number, radius: number): DoorDef | null {
     return (
       this.bank.doors
@@ -787,13 +812,19 @@ export class Match implements BotWorld {
   private reinforce(index: number) {
     const route = this.bank.reinforcementRoutes[index];
     if (!route) return;
-    const g = new Guard(route.points, 0);
+    const g = new Guard(route.points, 0, true);
     this.guards.push(g);
     this.emit({ type: 'reinforcements', count: 1 });
   }
 
   private updatePlayers(now: number) {
     for (const p of this.players.values()) {
+      // Being caught wipes the trail, so rewinding can never undo an arrest.
+      if (p.status !== 'active') p.trail = [];
+      else {
+        p.trail.push({ x: p.x, y: p.y, at: now });
+        while (p.trail[0].at < now - REWIND_SECONDS * 1000) p.trail.shift();
+      }
       // Status timers.
       if (p.status === 'stunned' && now >= p.statusUntil) p.status = 'active';
       if (p.status === 'detained' && now >= p.statusUntil) {
@@ -1096,6 +1127,7 @@ export class Match implements BotWorld {
       gadgets: p.gadgets,
       abilityReadyAt: p.abilityReadyAt,
       abilityActiveUntil: p.abilityActiveUntil,
+      rewindReadyAt: p.rewindReadyAt,
       stunReadyAt: p.stunReadyAt,
       gadgetReadyAt: p.gadgetReadyAt,
       statusUntil: p.statusUntil,

@@ -318,6 +318,41 @@ describe('new hero powers', () => {
   });
 });
 
+describe('rewind', () => {
+  it('returns a player to where they were, shakes off a chase, and then recharges', () => {
+    const ctx = makeMatch(2, { guards: false });
+    const p = ctx.match.players.get('p0')!;
+    const deny = ctx.log.denied;
+    p.rewindReadyAt = 0;
+    ctx.match.handleRewind('p0', ctx.clock.now);
+    expect(deny.at(-1)).toMatch(/barely moved/);
+    const start = { x: p.x, y: p.y };
+    walkTo(ctx, 'p0', p.x + 200, p.y, 2);
+    expect(dist(p.x, p.y, start.x, start.y)).toBeGreaterThan(150);
+    const tp = p.tp;
+    ctx.match.handleRewind('p0', ctx.clock.now);
+    expect(dist(p.x, p.y, start.x, start.y)).toBeLessThan(40);
+    expect(p.tp).toBe(tp + 1);
+    ctx.match.handleRewind('p0', ctx.clock.now);
+    expect(deny.at(-1)).toMatch(/recharging/);
+  });
+
+  it('cannot undo an arrest', () => {
+    const ctx = makeMatch(2, { guards: true });
+    const p = ctx.match.players.get('p1')!;
+    p.rewindReadyAt = 0;
+    p.x = 40.5 * 32;
+    p.y = 14.5 * 32;
+    for (let i = 0; i < 20 * 90 && p.timesCaught === 0; i++) ctx.clock.tick();
+    expect(p.status).toBe('detained');
+    ctx.match.handleRewind('p1', ctx.clock.now);
+    for (let i = 0; i < 20 * 4 + 2; i++) ctx.clock.tick();
+    expect(p.status).toBe('active');
+    ctx.match.handleRewind('p1', ctx.clock.now);
+    expect(p.y).toBeGreaterThan(38 * 32);
+  });
+});
+
 describe.each(BANK_IDS)('a full heist at %s', (bank) => {
   it('can be robbed: open the vault, grab a secret item, escape', () => {
     const ctx = makeMatch(2, { guards: false, bank, duration: 360 });

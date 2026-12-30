@@ -52,6 +52,7 @@ export interface BotWorld {
   handleInteract(id: string, t: InteractTarget, now: number): void;
   handleCancel(id: string): void;
   handleAbility(id: string, now: number): void;
+  handleRewind(id: string, now: number): void;
   handleGadget(id: string, slot: number, now: number): void;
 }
 
@@ -279,6 +280,7 @@ export class Bot {
           break;
       }
     }
+    if (chased && d < 90 && now >= me.rewindReadyAt) return world.handleRewind(me.id, now);
     if (now < me.gadgetReadyAt) return;
     const slot = me.gadgets.indexOf('smoke');
     if (slot >= 0 && chased) return world.handleGadget(me.id, slot, now);

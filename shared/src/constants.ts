@@ -211,6 +211,10 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 };
 export const CLASS_IDS: ClassId[] = ['kilnheart', 'monsoon', 'tiltstrike', 'quiltguard', 'clockburst', 'rosebriar', 'paperwing', 'gravitide', 'fogbreaker'];
 
+// Every hero can step back along their own path through time.
+export const REWIND_SECONDS = 3;
+export const REWIND_COOLDOWN = 35;
+
 // Ability tuning used by the server and by client visuals.
 export const MELTDOWN_RADIUS = 192;
 export const DOWNPOUR_RADIUS = 260;

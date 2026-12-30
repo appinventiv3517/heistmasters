@@ -110,6 +110,7 @@ export interface GuardNet {
   dir: number;
   state: GuardState;
   alert: number; // 0..1 suspicion
+  police?: boolean; // reinforcement officer
   held?: GuardHold; // cannot move, see or arrest
 }
 
@@ -168,6 +169,7 @@ export interface SelfState {
   gadgets: GadgetType[];
   abilityReadyAt: number;
   abilityActiveUntil: number;
+  rewindReadyAt: number;
   stunReadyAt: number;
   gadgetReadyAt: number;
   statusUntil: number;
@@ -201,6 +203,7 @@ export type GameEvent =
   | { type: 'stunned'; playerId: string; by: string; x: number; y: number; fromX: number; fromY: number; lostValue: number }
   | { type: 'gadget'; playerId: string; gadget: GadgetType; x: number; y: number }
   | { type: 'ability'; playerId: string; classId: ClassId; x: number; y: number; /** pinball route, world points */ path?: [number, number][] }
+  | { type: 'rewind'; playerId: string; /** where they were, newest first */ path: [number, number][] }
   | { type: 'extracted'; playerId: string; value: number; zone: string }
   | { type: 'door'; doorId: number; open: boolean; by: string | null; forced: boolean }
   | { type: 'phase'; phase: Phase }

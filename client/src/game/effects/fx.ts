@@ -123,6 +123,11 @@ export class Fx {
     next(1);
   }
 
+  /** Ghostly trail showing the way back through time. */
+  rewind(path: [number, number][]) {
+    path.forEach(([x, y], i) => this.scene.time.delayedCall(i * 25, () => this.ring(x, y, 0x67e8f9, 20, 420, 3)));
+  }
+
   /** Ink streaks showing which way something shot off. */
   speedLines(x1: number, y1: number, x2: number, y2: number, color: number) {
     if (!this.comicEnabled() || reducedMotion()) return;

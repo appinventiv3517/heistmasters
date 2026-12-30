@@ -238,6 +238,12 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager, profiles: Pro
       if (m) m.match.handleAbility(m.member.id, Date.now());
     });
 
+    socket.on('game:rewind', () => {
+      if (!guard('action')) return;
+      const m = matchCtx();
+      if (m) m.match.handleRewind(m.member.id, Date.now());
+    });
+
     socket.on('game:gadget', (p) => {
       if (!guard('action')) return;
       const m = matchCtx();
