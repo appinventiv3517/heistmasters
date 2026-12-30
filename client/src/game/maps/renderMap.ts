@@ -16,6 +16,7 @@ import {
 } from '@heist/shared';
 
 import { detail } from '../quality';
+import { FLOOR_BASE, shade } from './palette';
 import { halftoneTile, INK } from '../effects/comic';
 
 type G = Phaser.GameObjects.Graphics;
@@ -24,28 +25,6 @@ const hash = (x: number, y: number, s = 0) => {
   let h = (x * 374761393 + y * 668265263 + s * 1442695041) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-};
-
-const shade = (c: number, f: number) => {
-  const r = Math.min(255, Math.max(0, ((c >> 16) & 255) * f));
-  const g = Math.min(255, Math.max(0, ((c >> 8) & 255) * f));
-  const b = Math.min(255, Math.max(0, (c & 255) * f));
-  return (r << 16) | (g << 8) | b;
-};
-
-const FLOOR_BASE: Record<FloorStyle, number> = {
-  server: 0x101a24,
-  security: 0x161c2a,
-  vault: 0x2a2f38,
-  gallery: 0x2a1d17,
-  corridor: 0x1a2130,
-  office: 0x1f2a3a,
-  marble: 0x343a46,
-  deposit: 0x252b36,
-  storage: 0x23262b,
-  dock: 0x2a2c30,
-  lobby: 0x2e3440,
-  parking: 0x1c1f24,
 };
 
 function drawFloorTile(g: G, style: FloorStyle, tx: number, ty: number, theme: BankTheme) {

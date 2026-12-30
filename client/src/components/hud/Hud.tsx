@@ -116,8 +116,8 @@ function LeftPanel({ classId, color }: { classId: ClassId; color: number }) {
           {groups.size > 0 ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {[...groups].map(([t, n]) => (
-                <span key={t} className="chip !px-2 !text-[10px]" style={{ color: hex(LOOT[t as keyof typeof LOOT].color) }}>
-                  {LOOT[t as keyof typeof LOOT].name} ×{n}
+                <span key={t} title={LOOT[t as keyof typeof LOOT].name} className="flex items-center gap-0.5 rounded-lg bg-white/5 py-0.5 pl-0.5 pr-1.5 text-xs font-bold" style={{ color: hex(LOOT[t as keyof typeof LOOT].color) }}>
+                  <img src={`/art/loot-${t}.webp`} alt={LOOT[t as keyof typeof LOOT].name} className="h-7 w-7 object-contain" />×{n}
                 </span>
               ))}
             </div>
@@ -203,6 +203,7 @@ function BottomBar({ classId }: { classId: ClassId }) {
   const cls = CLASSES[classId];
   const now = Date.now() + offset;
   const cd = Math.max(0, (self.abilityReadyAt - now) / 1000);
+  const rewind = Math.max(0, (self.rewindReadyAt - now) / 1000);
   const active = self.abilityActiveUntil > now;
   const pct = cd > 0 ? 1 - cd / cls.ability.cooldown : 1;
   return (
@@ -234,6 +235,13 @@ function BottomBar({ classId }: { classId: ClassId }) {
           <div className="relative">
             <div className={`text-xs font-bold ${cd > 0 ? 'text-steel-400' : 'text-white'}`}>{cls.ability.name}</div>
             <div className="text-[10px] text-steel-500">{active ? 'ACTIVE' : cd > 0 ? `${Math.ceil(cd)}s` : 'Ready'}</div>
+          </div>
+        </div>
+        <div className="panel-tight flex items-center gap-2.5 px-3 py-2">
+          <span className="kbd">F</span>
+          <div>
+            <div className={`text-xs font-bold ${rewind > 0 ? 'text-steel-400' : 'text-cyan-300'}`}>Rewind</div>
+            <div className="text-[10px] text-steel-500">{rewind > 0 ? `${Math.ceil(rewind)}s` : 'Ready'}</div>
           </div>
         </div>
         {showControls && (
@@ -496,7 +504,7 @@ function TouchControls() {
     <>
       <div
         ref={padRef}
-        className="absolute bottom-6 left-6 z-30 h-36 w-36 touch-none rounded-full border border-white/15 bg-black/30 backdrop-blur"
+        className="absolute bottom-20 left-4 z-30 h-36 w-36 touch-none rounded-full border border-white/15 bg-black/30 backdrop-blur"
         onPointerDown={(e) => {
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
           handle(e);
@@ -507,8 +515,9 @@ function TouchControls() {
       >
         <div className="absolute left-1/2 top-1/2 h-14 w-14 rounded-full bg-white/25" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
       </div>
-      <div className="absolute bottom-6 right-6 z-30 grid touch-none grid-cols-2 gap-3">
+      <div className="absolute bottom-20 right-4 z-30 grid touch-none grid-cols-2 gap-3">
         {btn('Q', 'ability')}
+        {btn('⏪', 'rewind')}
         {btn('E', 'interact', '!bg-loot/30')}
         {btn('⟳', 'cycle')}
         {btn('GAD', 'gadget')}

@@ -37,6 +37,17 @@ export function SettingsPage() {
         <section className="panel flex flex-col gap-5 p-6">
           <h2 className="heading text-lg">Graphics</h2>
           <div>
+            <div className="mb-2">Game view</div>
+            <Segmented
+              value={settings.view}
+              onChange={(v) => update({ view: v })}
+              options={[
+                { v: '3d', label: '3D', hint: 'Full scene with real lights' },
+                { v: '2d', label: 'Classic 2D', hint: 'Top-down, lighter on devices' },
+              ]}
+            />
+          </div>
+          <div>
             <div className="mb-2">Resolution</div>
             <Segmented
               value={settings.graphics}

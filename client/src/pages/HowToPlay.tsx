@@ -1,13 +1,14 @@
 import { BANK_IDS, BANKS, CLASS_IDS, CLASSES, formatMoney, GADGET_TYPES, GADGETS, hex, LOOT, LOOT_TYPES, RARITY_COLOR } from '@heist/shared';
 import { useApp } from '../store/appStore';
-import { BankPlan } from '../components/BankPicker';
+import { BankArt } from '../components/BankPicker';
 import { ClassPortrait } from '../components/ClassPortrait';
 import { PageShell } from '../components/ui';
 
 const CONTROLS: [string[], string][] = [
   [['W', 'A', 'S', 'D'], 'Move (arrow keys also work)'],
   [['E'], 'Interact – steal loot, hack/force doors, open crates, escape'],
-  [['Q'], 'Class special ability'],
+  [['Q'], 'Hero power'],
+  [['F'], 'Rewind – jump back to where you stood 3 seconds ago'],
   [['Space'], 'Use selected gadget'],
   [['R', '1-3'], 'Cycle / select gadget'],
   [['Tab'], 'Hold for full standings'],
@@ -83,7 +84,10 @@ export function HowToPlay() {
                   return (
                     <tr key={t} className="border-t border-white/5">
                       <td className="py-2 font-semibold" style={{ color: hex(l.color) }}>
-                        {l.name}
+                        <span className="flex items-center gap-2.5">
+                          <img src={`/art/loot-${t}.webp`} alt="" className="h-10 w-10 object-contain" />
+                          {l.name}
+                        </span>
                       </td>
                       <td className="py-2 text-right font-mono text-white">{formatMoney(l.value)}</td>
                       <td className="py-2 text-right text-steel-300">{l.collectSeconds}s</td>
@@ -138,11 +142,28 @@ export function HowToPlay() {
           </div>
         </section>
         <section className="panel p-5 lg:col-span-3">
+          <h2 className="heading mb-3 text-lg">Security</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              ['guard', 'Night guard', 'Patrols with a flashlight. Stay out of the beam: a glimpse makes them suspicious, a good look starts a chase.'],
+              ['police', 'Police officer', 'Reinforcements. They arrive when the alarm reaches lockdown and again when security escalates at half time.'],
+            ].map(([art, title, text]) => (
+              <div key={art} className="flex items-center gap-4 rounded-xl bg-black/20 p-3">
+                <img src={`/art/${art}.webp`} alt="" className="h-28 w-28 shrink-0 rounded-xl object-cover" />
+                <div>
+                  <div className="font-display text-base font-bold uppercase text-white">{title}</div>
+                  <p className="mt-1 text-xs text-steel-300">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="panel p-5 lg:col-span-3">
           <h2 className="heading mb-3 text-lg">Banks</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {BANK_IDS.map((id) => (
               <div key={id} className="rounded-xl bg-black/20 p-4">
-                <BankPlan bank={id} className="block w-full" />
+                <BankArt bank={id} />
                 <div className="mt-3 font-display text-base font-bold uppercase" style={{ color: hex(BANKS[id].theme.accent) }}>
                   {BANKS[id].name}
                 </div>

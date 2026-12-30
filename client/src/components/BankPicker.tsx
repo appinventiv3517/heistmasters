@@ -36,6 +36,18 @@ export function BankPlan({ bank, className = '' }: { bank: BankId; className?: s
   );
 }
 
+/** Painting of the bank with its floor plan in the corner. */
+export function BankArt({ bank }: { bank: BankId }) {
+  return (
+    <div className="relative overflow-hidden rounded-lg">
+      <img src={`/art/bank-${bank}.webp`} alt="" draggable={false} className="block aspect-[3/2] w-full object-cover" />
+      <div className="absolute bottom-1 right-1 w-[38%] rounded bg-black/60 p-0.5">
+        <BankPlan bank={bank} className="block w-full" />
+      </div>
+    </div>
+  );
+}
+
 export function BankPicker({ value, onChange, disabled }: { value: BankId; onChange: (b: BankId) => void; disabled?: boolean }) {
   return (
     <div>
@@ -53,7 +65,7 @@ export function BankPicker({ value, onChange, disabled }: { value: BankId; onCha
               className="rounded-xl border border-white/10 bg-white/[0.02] p-2 text-left transition hover:border-white/25 disabled:cursor-default"
               style={selected ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}66, 0 8px 30px -12px ${accent}` } : undefined}
             >
-              <BankPlan bank={id} className="block w-full" />
+              <BankArt bank={id} />
               <div className="mt-2 font-display text-sm font-bold uppercase leading-tight" style={{ color: selected ? accent : undefined }}>
                 {b.icon} {b.short}
               </div>

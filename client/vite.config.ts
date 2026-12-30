@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 2000,
-      rollupOptions: { output: { manualChunks: { phaser: ['phaser'] } } },
+      rollupOptions: { output: { manualChunks: { phaser: ['phaser'], three: ['three'] } } },
     },
   };
 });

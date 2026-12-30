@@ -6,13 +6,14 @@ export interface Settings {
   showControls: boolean;
   screenShake: boolean;
   comicStyle: boolean;
+  view: '3d' | '2d';
   graphics: GraphicsQuality;
   hdr: boolean;
   touchControls: 'auto' | 'on' | 'off';
 }
 
 const KEY = 'hm.settings.v1';
-const defaults: Settings = { muted: false, volume: 0.7, showControls: true, screenShake: true, comicStyle: true, graphics: 'auto', hdr: true, touchControls: 'auto' };
+const defaults: Settings = { muted: false, volume: 0.7, showControls: true, screenShake: true, comicStyle: true, view: '3d', graphics: 'auto', hdr: true, touchControls: 'auto' };
 
 export function loadSettings(): Settings {
   try {

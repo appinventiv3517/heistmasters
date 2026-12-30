@@ -4,7 +4,7 @@ import { clearRoomFromUrl, inviteUrl, useApp } from '../store/appStore';
 import { audio } from '../services/audio';
 import { BotRow, freeHero, LevelBadge } from '../components/BotControls';
 import { Avatar } from '../components/Avatar';
-import { BankPlan } from '../components/BankPicker';
+import { BankArt } from '../components/BankPicker';
 import { ClassPortrait } from '../components/ClassPortrait';
 import { Logo } from '../components/Logo';
 import { Button, StatBar } from '../components/ui';
@@ -247,7 +247,7 @@ export function Lobby() {
                   <div className="col-span-2 rounded-lg bg-black/20 p-2">
                     <div className="label !text-[10px]">Target bank</div>
                     <div className="mb-2 font-semibold text-white">{BANKS[room.settings.bank].name}</div>
-                    <BankPlan bank={room.settings.bank} className="block w-full" />
+                    <BankArt bank={room.settings.bank} />
                     <p className="mt-2 text-xs text-steel-300">{BANKS[room.settings.bank].description}</p>
                   </div>
                   <div className="rounded-lg bg-black/20 p-2">
