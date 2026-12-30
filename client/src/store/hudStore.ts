@@ -48,6 +48,8 @@ interface HudState {
   scoreboard: boolean;
   paused: boolean;
   gadgetSlot: number;
+  cine: boolean; // letterboxed moment: opening shot or jail
+  surge: 'double' | 'blackout' | null;
   flash: number; // timestamp of last "you were detected" flash
   serverOffset: number;
   set(p: Partial<HudState>): void;
@@ -73,6 +75,8 @@ const initial = {
   scoreboard: false,
   paused: false,
   gadgetSlot: 0,
+  cine: false,
+  surge: null,
   flash: 0,
   serverOffset: 0,
 };
@@ -100,5 +104,5 @@ export const inputState = {
   touchX: 0,
   touchY: 0,
   touchActive: false,
-  queued: [] as ('interact' | 'ability' | 'gadget' | 'cycle' | 'rewind')[],
+  queued: [] as ('interact' | 'ability' | 'gadget' | 'cycle' | 'rewind' | 'dash')[],
 };

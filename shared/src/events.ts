@@ -49,6 +49,9 @@ export interface ClientToServerEvents {
   'game:interact': (p: InteractTarget) => void;
   'game:cancel': () => void;
   'game:ability': () => void;
+  'game:dash': () => void;
+  /** Try the jail lock; `t` is the server time the player saw when pressing. */
+  'game:pick': (p: { t: number }) => void;
   'game:rewind': () => void;
   'game:gadget': (p: { slot: number }) => void;
   'game:sync': () => void;

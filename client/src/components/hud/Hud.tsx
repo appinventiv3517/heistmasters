@@ -9,6 +9,13 @@ import {
   hex,
   LOOT,
   type ClassId,
+  JAIL_PINS,
+  JAIL_ZONE,
+  jailNeedle,
+  jailZone,
+  STREAK_MAX,
+  STREAK_SECONDS,
+  STREAK_STEP,
 } from '@heist/shared';
 import { useHud, inputState } from '../../store/hudStore';
 import { useApp } from '../../store/appStore';
@@ -203,6 +210,7 @@ function BottomBar({ classId }: { classId: ClassId }) {
   const cls = CLASSES[classId];
   const now = Date.now() + offset;
   const cd = Math.max(0, (self.abilityReadyAt - now) / 1000);
+  const dash = Math.max(0, (self.dashReadyAt - now) / 1000);
   const rewind = Math.max(0, (self.rewindReadyAt - now) / 1000);
   const active = self.abilityActiveUntil > now;
   const pct = cd > 0 ? 1 - cd / cls.ability.cooldown : 1;
@@ -235,6 +243,13 @@ function BottomBar({ classId }: { classId: ClassId }) {
           <div className="relative">
             <div className={`text-xs font-bold ${cd > 0 ? 'text-steel-400' : 'text-white'}`}>{cls.ability.name}</div>
             <div className="text-[10px] text-steel-500">{active ? 'ACTIVE' : cd > 0 ? `${Math.ceil(cd)}s` : 'Ready'}</div>
+          </div>
+        </div>
+        <div className="panel-tight flex items-center gap-2.5 px-3 py-2">
+          <span className="kbd">Shift</span>
+          <div>
+            <div className={`text-xs font-bold ${dash > 0 ? 'text-steel-400' : 'text-warn'}`}>Dash</div>
+            <div className="text-[10px] text-steel-500">{dash > 0 ? `${dash.toFixed(0)}s` : 'Ready'}</div>
           </div>
         </div>
         <div className="panel-tight flex items-center gap-2.5 px-3 py-2">
@@ -288,7 +303,8 @@ function Feed() {
 function BannerView() {
   const banner = useHud((s) => s.banner);
   const comic = useApp((s) => s.settings.comicStyle);
-  if (!banner) return null;
+  const jailed = useHud((s) => s.self?.status === 'detained');
+  if (!banner || jailed) return null;
   if (comic) {
     const fill = { info: '#38bdf8', warn: '#ffc21a', danger: '#ff3b5c', success: '#22e39a' }[banner.tone];
     return (
@@ -309,11 +325,83 @@ function BannerView() {
   );
 }
 
+/** Lock-picking: stop the pick inside the glowing gap, three times. */
+function JailLockPanel() {
+  const self = useHud((s) => s.self);
+  const offset = useHud((s) => s.serverOffset);
+  const needle = useRef<HTMLDivElement>(null);
+  const lock = self?.status === 'detained' ? self.jail : null;
+  useEffect(() => {
+    if (!lock) return;
+    let id = 0;
+    const tick = () => {
+      if (needle.current) needle.current.style.left = `${jailNeedle(lock, Date.now() + offset) * 100}%`;
+      id = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(id);
+  }, [lock, offset]);
+  if (!self || !lock) return null;
+  const left = Math.max(0, (self.statusUntil - (Date.now() + offset)) / 1000);
+  return (
+    <button
+      type="button"
+      onPointerDown={() => inputState.queued.push('interact')}
+      className="pointer-events-auto absolute inset-x-0 bottom-[3%] z-30 mx-auto flex w-[min(92vw,460px)] flex-col items-center gap-2 rounded-2xl border-4 border-[#07060d] bg-ink-900/90 px-5 py-3 shadow-[7px_7px_0_#07060d]"
+    >
+      <div className="self-start font-comic text-2xl uppercase tracking-wide text-warn">Pick the lock!</div>
+      <div className="absolute right-4 top-3 flex gap-1.5">
+        {Array.from({ length: JAIL_PINS }, (_, i) => (
+          <span key={i} className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-lg ${i < lock.hits ? 'border-loot bg-loot text-ink-950' : 'border-white/25 text-white/30'}`}>
+            {i < lock.hits ? '✓' : '●'}
+          </span>
+        ))}
+      </div>
+      <div className="relative h-8 w-full overflow-hidden rounded-lg border-2 border-white/20 bg-black/60">
+        <div className="absolute inset-y-0 bg-loot/80 shadow-[0_0_18px_#22e39a]" style={{ left: `${(jailZone(lock) - JAIL_ZONE) * 100}%`, width: `${JAIL_ZONE * 200}%` }} />
+        <div ref={needle} className="absolute inset-y-0 w-1.5 -translate-x-1/2 bg-white shadow-[0_0_10px_#fff]" />
+      </div>
+      <div className="text-sm text-steel-300">
+        Press <span className="kbd">E</span> or tap when the pick is in the green · guards release you in {left.toFixed(0)}s
+      </div>
+    </button>
+  );
+}
+
+/** Streak timer and double-pay notice. */
+function StreakMeter() {
+  const self = useHud((s) => s.self);
+  const offset = useHud((s) => s.serverOffset);
+  const surge = useHud((s) => s.surge);
+  if (!self) return null;
+  const left = (self.streakUntil - (Date.now() + offset)) / (STREAK_SECONDS * 1000);
+  const streak = self.streak > 0 && left > 0;
+  if (!streak && !surge) return null;
+  const pct = Math.round(Math.min(STREAK_MAX, self.streak * STREAK_STEP) * 100);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-[92px] z-20 flex flex-col items-center gap-2">
+      {surge && <div className={`comic-banner !px-4 !py-1 font-comic text-xl uppercase ${surge === 'double' ? '!bg-[#ffb020]' : '!bg-[#3b4bd8]'}`}>{surge === 'double' ? 'Double pay!' : 'Blackout!'}</div>}
+      {streak && (
+        <div className="w-56 text-center">
+          <div className="font-comic text-lg uppercase text-warn drop-shadow-[0_2px_0_#000]">
+            Streak {self.streak} · next grab +{pct}%
+          </div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full border border-black bg-black/60">
+            <div className="h-full bg-gradient-to-r from-danger to-warn" style={{ width: `${Math.max(0, Math.min(1, left)) * 100}%` }} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Vignettes() {
   const alarm = useHud((s) => s.alarm);
   const flash = useHud((s) => s.flash);
   const self = useHud((s) => s.self);
   const comic = useApp((s) => s.settings.comicStyle);
+  const cine = useHud((s) => s.cine);
+  const view = useApp((s) => s.settings.view);
   const [showFlash, setShowFlash] = useState(false);
   useEffect(() => {
     if (!flash) return;
@@ -327,7 +415,9 @@ function Vignettes() {
       {comic && <div className="halftone-vignette absolute inset-0 z-[5]" />}
       {level >= 2 && <div className="alarm-vignette absolute inset-0 z-10 animate-pulseRed" style={{ animationDuration: level === 3 ? '0.7s' : '1.3s' }} />}
       {showFlash && <div className="detect-vignette absolute inset-0 z-10 animate-pulseRed" />}
-      {self?.status === 'detained' && <div className="pointer-events-none absolute inset-0 z-10 bg-[repeating-linear-gradient(90deg,rgba(0,0,0,.55)_0_14px,transparent_14px_60px)]" />}
+      {self?.status === 'detained' && view === '2d' && <div className="jail-bars pointer-events-none absolute inset-0 z-10" />}
+      <div className={`letterbox top-0 ${cine ? 'letterbox-on' : ''}`} />
+      <div className={`letterbox bottom-0 ${cine ? 'letterbox-on' : ''}`} />
     </>
   );
 }
@@ -518,6 +608,7 @@ function TouchControls() {
       <div className="absolute bottom-20 right-4 z-30 grid touch-none grid-cols-2 gap-3">
         {btn('Q', 'ability')}
         {btn('⏪', 'rewind')}
+        {btn('DASH', 'dash', '!bg-warn/30 !text-xs')}
         {btn('E', 'interact', '!bg-loot/30')}
         {btn('⟳', 'cycle')}
         {btn('GAD', 'gadget')}
@@ -535,14 +626,20 @@ function TouchControls() {
 }
 
 export function Hud({ classId, color }: { classId: ClassId; color: number }) {
+  // Clear the frame for the opening shot and the jail cell.
+  const cine = useHud((s) => s.cine);
   return (
     <div className="pointer-events-none absolute inset-0 select-none">
       <Vignettes />
+      <StreakMeter />
+      <JailLockPanel />
       <TopBar />
-      <LeftPanel classId={classId} color={color} />
-      <RightPanel />
+      <div className={`transition-opacity duration-500 ${cine ? 'opacity-0' : ''}`}>
+        <LeftPanel classId={classId} color={color} />
+        <RightPanel />
+        <BottomBar classId={classId} />
+      </div>
       <Feed />
-      <BottomBar classId={classId} />
       <BannerView />
       <PrepOverlay />
       <SpectatorOverlay />

@@ -6,6 +6,9 @@ import {
   ALARM_LEVEL_NAMES,
   BLINK_DISTANCE,
   CLASSES,
+  DASH_COOLDOWN,
+  DASH_SECONDS,
+  DASH_SPEED,
   dist,
   DOWNPOUR_RADIUS,
   FOG_RADIUS,
@@ -104,6 +107,8 @@ export class HeistController {
   private bank: BankDef;
   private held = new Set<string>();
   private hudTimer = 0;
+  private dashUntil = 0;
+  private dashReady = 0;
   private target: Candidate | null = null;
   private lastAlarmLevel: number;
   private lastTick = -1;
@@ -140,6 +145,7 @@ export class HeistController {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     this.unsub.forEach((f) => f());
+    audio.music(-1);
   }
 
   // ── Input ─────────────────────────────────────────────────
@@ -153,6 +159,9 @@ export class HeistController {
         return this.queue('interact');
       case 'KeyQ':
         return this.queue('ability');
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        return this.queue('dash');
       case 'KeyF':
         return this.queue('rewind');
       case 'Space':
@@ -205,7 +214,11 @@ export class HeistController {
           this.takeLoot(e.lootId, e.by);
           if (e.by === you) {
             audio.play(e.value >= 5000 ? 'bigCollect' : 'collect');
-            hud.pushFeed(`Bagged ${LOOT[e.lootType].name} (${formatMoney(e.value)})`, 'loot');
+            hud.pushFeed(`Bagged ${LOOT[e.lootType].name} (${formatMoney(e.value)}${e.bonus ? ` + ${formatMoney(e.bonus)} bonus` : ''})`, 'loot');
+            if (e.streak >= 2) {
+              this.fx.pow(this.me.x, this.me.y - 70, `${e.streak}× STREAK!`, 0xff8a1f, 24 + Math.min(12, e.streak * 3));
+              audio.streak(e.streak);
+            }
           } else if (e.value >= 5000) {
             hud.pushFeed(`${this.name(e.by)} grabbed a ${LOOT[e.lootType].name}!`, 'info');
           }
@@ -242,12 +255,12 @@ export class HeistController {
           if (e.playerId === you) {
             audio.play('caught');
             this.fx.shake(0.01, 350);
-            hud.showBanner('BUSTED!', e.lostValue > 0 ? `You dropped ${formatMoney(e.lostValue)} of loot` : 'Detained – you will be released shortly', 'danger', 3500);
+            hud.showBanner('BUSTED!', e.lostValue > 0 ? `You dropped ${formatMoney(e.lostValue)} of loot` : 'Pick the lock to get out early!', 'danger', 3500);
           } else hud.pushFeed(`${this.name(e.playerId)} got busted by security`, 'warn');
           break;
         }
         case 'released':
-          if (e.playerId === you) hud.pushFeed('Released at the main entrance. Stay out of sight!', 'info');
+          if (e.playerId === you) hud.pushFeed('You are out! Back at the main entrance.', 'info');
           break;
         case 'stunned': {
           this.fx.lightning(e.fromX, e.fromY, e.x, e.y);
@@ -297,6 +310,40 @@ export class HeistController {
             audio.play('ability');
             hud.pushFeed(`${CLASSES[e.classId].ability.name} activated`, 'info');
           }
+          break;
+        }
+        case 'dash': {
+          const v = this.visuals.position(e.playerId) ?? e;
+          this.fx.burst(v.x, v.y, 0xe2e8f0, 10, 70);
+          this.fx.speedLines(v.x, v.y, v.x + Math.cos(e.dir) * 95, v.y + Math.sin(e.dir) * 95, CLASSES[this.client.players.get(e.playerId)!.classId].color);
+          if (e.playerId === you) audio.play('dash');
+          break;
+        }
+        case 'tackled': {
+          this.fx.pow(e.x, e.y - 44, 'WHAM!', 0xff5d4a, 36);
+          this.fx.burst(e.x, e.y, 0xfacc15, 26, 190);
+          if (e.playerId === you || e.by === you) {
+            audio.play('tackle');
+            this.fx.shake(0.009, 250);
+          }
+          if (e.playerId === you) hud.showBanner('TACKLED!', `${this.name(e.by)} knocked ${formatMoney(e.lostValue)} out of your bag`, 'warn', 1800);
+          else if (e.by === you) hud.pushFeed(`You knocked ${formatMoney(e.lostValue)} out of ${this.name(e.playerId)}'s bag – grab it!`, 'loot');
+          break;
+        }
+        case 'pick':
+          if (e.playerId === you) audio.play(e.ok ? 'pin' : 'deny');
+          else if (e.hits >= 3) hud.pushFeed(`${this.name(e.playerId)} picked the lock and broke out!`, 'info');
+          break;
+        case 'surprise': {
+          const [title, sub, tone] = {
+            jackpot: ['JACKPOT!', `A rare artifact turned up in: ${e.place}`, 'success'],
+            cashrain: ['CASH RAIN!', `Money is raining down in: ${e.place}`, 'success'],
+            blackout: ['BLACKOUT!', 'Cameras and lasers are dead. Guards can barely see. GO!', 'info'],
+            double: ['DOUBLE PAY!', 'Everything you grab right now pays twice', 'warn'],
+          }[e.kind] as [string, string, 'success' | 'info' | 'warn'];
+          hud.showBanner(title, sub, tone, 3400);
+          audio.play('surprise');
+          if (e.kind === 'jackpot' || e.kind === 'cashrain') this.fx.beam(e.x, e.y, 0xffc21a);
           break;
         }
         case 'rewind': {
@@ -430,7 +477,8 @@ export class HeistController {
     if (len > 0.1) {
       const nx = vx / Math.max(1, len);
       const ny = vy / Math.max(1, len);
-      const m = moveCircle(this.me.x, this.me.y, nx * self.speed * dt, ny * self.speed * dt, PLAYER_RADIUS, this.client.doorState);
+      const speed = self.speed * (performance.now() < this.dashUntil ? DASH_SPEED : 1);
+      const m = moveCircle(this.me.x, this.me.y, nx * speed * dt, ny * speed * dt, PLAYER_RADIUS, this.client.doorState);
       const movedFar = Math.hypot(m.x - this.me.x, m.y - this.me.y) > 0.01;
       this.me.x = m.x;
       this.me.y = m.y;
@@ -446,7 +494,17 @@ export class HeistController {
     while (inputState.queued.length) {
       const a = inputState.queued.shift()!;
       if (!playing) continue;
-      if (a === 'interact') {
+      if (self.status === 'detained') {
+        if (a === 'interact') this.client.pick();
+        continue;
+      }
+      if (a === 'dash') {
+        const t = performance.now();
+        if (self.status !== 'active' || t < this.dashReady || this.client.serverNow() < self.dashReadyAt) continue;
+        this.dashReady = t + DASH_COOLDOWN * 1000;
+        this.dashUntil = t + DASH_SECONDS * 1000;
+        this.client.dash();
+      } else if (a === 'interact') {
         if (self.action) this.client.cancel();
         else if (this.target) {
           if (this.target.prompt.ok) this.client.interact(this.target.target);
@@ -604,6 +662,7 @@ export class HeistController {
       if (snap.phase === 'prep' && sec <= 5 && sec > 0) audio.play('beep');
       if (snap.phase === 'final' && sec <= 10 && sec > 0) audio.play('tick');
     }
+    audio.music(snap.phase === 'prep' ? 0 : snap.phase === 'ended' ? -1 : snap.phase === 'final' ? 3 : Math.max(1, alarmLevel(snap.alarm)));
     const self = c.self;
     let prompt = this.target?.prompt ?? null;
     if (self.action) prompt = { key: 'action', text: self.action.label, sub: 'Press E to cancel · stay close', ok: true };
@@ -611,6 +670,7 @@ export class HeistController {
       phase: snap.phase,
       remaining: Math.max(0, remaining),
       alarm: snap.alarm,
+      surge: snap.double ? 'double' : snap.blackout ? 'blackout' : null,
       active,
       total: snap.players.length,
       self,

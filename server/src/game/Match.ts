@@ -6,6 +6,20 @@
 import {
   ALARM,
   BANKS,
+  BLACKOUT_SIGHT,
+  BOT_DETENTION_SECONDS,
+  DASH_COOLDOWN,
+  DASH_SECONDS,
+  DASH_SPEED,
+  JAIL_PINS,
+  JAIL_ZONE,
+  jailNeedle,
+  jailZone,
+  STREAK_MAX,
+  STREAK_SECONDS,
+  STREAK_STEP,
+  SURPRISE_SECONDS,
+  TACKLE_RADIUS,
   BLINK_DISTANCE,
   DOWNPOUR_PUSH,
   DOWNPOUR_PUSH_RADIUS,
@@ -80,6 +94,7 @@ import {
   type Phase,
   type PlayerNet,
   type SelfState,
+  type SurpriseKind,
   type Snapshot,
 } from '@heist/shared';
 import { Bot, type BotWorld } from '../bots/Bot';
@@ -94,6 +109,8 @@ export interface MatchOptions {
   prepSeconds?: number;
   rand?: () => number;
   matchId: string;
+  /** Mid-heist surprise events; on unless a test turns them off. */
+  surprises?: boolean;
 }
 
 export interface MatchHooks {
@@ -154,6 +171,9 @@ export class Match implements BotWorld {
   private nextLootId = 1;
   private guards: Guard[] = [];
   private bots: Bot[] = [];
+  private surprises: { at: number; kind: SurpriseKind }[] = [];
+  private blackoutUntil = 0;
+  private doubleUntil = 0;
   private cameras: SCamera[];
   private laserDisabledUntil: number[] = [];
   private doorOpen: boolean[] = [];
@@ -225,6 +245,13 @@ export class Match implements BotWorld {
         abilityActiveUntil: 0,
         rewindReadyAt: this.heistStart + 5000,
         trail: [],
+        dashReadyAt: 0,
+        dashUntil: 0,
+        tackled: false,
+        bonus: 0,
+        streak: 0,
+        streakUntil: 0,
+        jail: null,
         action: null,
         exposure: 0,
         cameraCooldownUntil: 0,
@@ -237,6 +264,11 @@ export class Match implements BotWorld {
       });
     });
 
+    if (opts.surprises !== false) {
+      const kinds = (['jackpot', 'blackout', 'cashrain', 'double'] as SurpriseKind[]).map((kind) => ({ kind, r: this.rand() })).sort((a, b) => a.r - b.r);
+      const gap = (this.duration * 1000) / (kinds.length + 1);
+      this.surprises = kinds.map(({ kind }, i) => ({ kind, at: this.heistStart + gap * (i + 0.55 + this.rand() * 0.4) }));
+    }
     for (const p of this.players.values()) if (p.bot) this.bots.push(new Bot(p, p.bot, this, this.rand));
 
     for (const spawn of this.bank.loot) this.spawnFrom(spawn);
@@ -348,6 +380,8 @@ export class Match implements BotWorld {
       dropped.push(it);
       value += LOOT[it.type].value;
     }
+    // Bonus cash is loose change: it goes in proportion to what was dropped.
+    p.bonus = Math.round(p.bonus * (1 - value / total));
     const droppedIds = new Set(dropped.map((d) => d.id));
     p.inventory = p.inventory.filter((i) => !droppedIds.has(i.id));
     p.weight = p.inventory.reduce((s, i) => s + LOOT[i.type].weight, 0);
@@ -402,10 +436,11 @@ export class Match implements BotWorld {
       p.moving = false;
       return;
     }
-    const speed = this.maxSpeed(p);
+    const dashing = now < p.dashUntil + 300; // slack for moves still in flight
+    const speed = this.maxSpeed(p) * (now < p.dashUntil ? DASH_SPEED : 1);
     const elapsed = Math.min(0.5, Math.max(0, (now - p.lastMoveAt) / 1000));
     p.lastMoveAt = now;
-    p.moveBudget = Math.min(p.moveBudget + speed * elapsed * 1.15, speed * 0.4 + 12);
+    p.moveBudget = Math.min(p.moveBudget + speed * elapsed * 1.15, Math.max(speed * 0.4 + 12, dashing ? p.moveBudget : 0));
     const dx = m.x - p.x;
     const dy = m.y - p.y;
     const d = Math.hypot(dx, dy);
@@ -555,6 +590,80 @@ export class Match implements BotWorld {
     } else if (p.classId === 'fogbreaker') {
       this.placeSmoke(p.x, p.y, FOG_RADIUS, p.abilityActiveUntil, now);
     }
+  }
+
+  /** Burst of speed. The first loaded rival bumped into drops something. */
+  handleDash(pid: string, now: number) {
+    const p = this.players.get(pid);
+    if (!p || !this.isPlaying() || p.status !== 'active' || now < p.dashReadyAt) return;
+    p.dashReadyAt = now + DASH_COOLDOWN * 1000;
+    p.dashUntil = now + DASH_SECONDS * 1000;
+    p.tackled = false;
+    p.action = null;
+    p.moveBudget = Math.max(p.moveBudget, this.maxSpeed(p) * DASH_SPEED * DASH_SECONDS * 1.15);
+    this.emit({ type: 'dash', playerId: p.id, x: Math.round(p.x), y: Math.round(p.y), dir: p.dir });
+  }
+
+  private tackle(p: SPlayer, now: number) {
+    if (p.tackled || now > p.dashUntil + 120) return;
+    for (const o of this.players.values()) {
+      if (o.id === p.id || o.status !== 'active' || o.stunImmuneUntil > now || this.shielded(o, now)) continue;
+      if (dist(p.x, p.y, o.x, o.y) > TACKLE_RADIUS || !o.inventory.length) continue;
+      p.tackled = true;
+      p.stunsLanded++;
+      o.status = 'stunned';
+      o.statusUntil = now + 800;
+      o.stunImmuneUntil = now + STUN_IMMUNITY * 1000;
+      o.action = null;
+      o.moving = false;
+      const lost = this.dropLoot(o, 0.01); // always at least one item
+      this.emit({ type: 'tackled', playerId: o.id, by: p.id, x: Math.round(o.x), y: Math.round(o.y), lostValue: lost.value });
+      return;
+    }
+  }
+
+  /** One try at the jail lock. Judged at the moment the player saw, within reason. */
+  handlePick(pid: string, t: number, now: number) {
+    const p = this.players.get(pid);
+    const lock = p?.jail;
+    if (!p || !lock || p.status !== 'detained' || !Number.isFinite(t)) return;
+    const at = Math.min(now, Math.max(t, now - 400));
+    if (at < lock.readyAt) return;
+    const ok = Math.abs(jailNeedle(lock, at) - jailZone(lock)) <= JAIL_ZONE + 0.02;
+    if (ok) lock.hits++;
+    lock.readyAt = now + (ok ? 250 : 700);
+    this.emit({ type: 'pick', playerId: p.id, ok, hits: lock.hits });
+    if (lock.hits >= JAIL_PINS) p.statusUntil = now;
+  }
+
+  private surprise(kind: SurpriseKind, now: number) {
+    const bank = this.bank;
+    const sealed = new Set(
+      bank.rooms.filter((r) => bank.doors.some((d) => d.x1 >= r.x1 && d.x2 <= r.x2 && (d.y1 === r.y1 - 1 || d.y1 === r.y2 + 1))).map((r) => r.id),
+    );
+    const open = bank.loot.filter((l) => !sealed.has(l.room) && l.room !== 'lobby');
+    const spot = open[Math.floor(this.rand() * open.length)] ?? bank.loot[0];
+    const items: LootItemNet[] = [];
+    const place = (type: 'cash' | 'artifact', x: number, y: number) => {
+      const item: SLoot = { id: this.nextLootId++, type, x, y, dropped: true };
+      this.loot.set(item.id, item);
+      items.push(this.lootNet(item));
+    };
+    if (kind === 'jackpot') place('artifact', spot.x, spot.y);
+    else if (kind === 'cashrain')
+      for (let i = 0; i < 9; i++) {
+        const a = this.rand() * Math.PI * 2;
+        const r = 20 + this.rand() * 90;
+        const at = moveCircle(spot.x, spot.y, Math.cos(a) * r, Math.sin(a) * r, 8, this.doorState);
+        place('cash', at.x, at.y);
+      }
+    else if (kind === 'blackout') {
+      this.blackoutUntil = now + SURPRISE_SECONDS.blackout * 1000;
+      for (const c of this.cameras) c.disabledUntil = Math.max(c.disabledUntil, this.blackoutUntil);
+      this.laserDisabledUntil = this.laserDisabledUntil.map((u) => Math.max(u, this.blackoutUntil));
+    } else this.doubleUntil = now + SURPRISE_SECONDS.double * 1000;
+    if (items.length) this.emit({ type: 'loot_spawned', items, reason: 'surprise' });
+    this.emit({ type: 'surprise', kind, x: Math.round(spot.x), y: Math.round(spot.y), place: bank.rooms.find((r) => r.id === spot.room)?.name ?? '' });
   }
 
   /** Step back to where this player stood a few seconds ago; anyone chasing loses them. */
@@ -764,7 +873,9 @@ export class Match implements BotWorld {
     this.updatePhase(now);
     if (this.ended) return;
     if (this.isPlaying()) {
+      while (this.surprises.length && now >= this.surprises[0].at) this.surprise(this.surprises.shift()!.kind, now);
       for (const b of this.bots) b.update(now);
+      for (const p of this.players.values()) if (p.status === 'active') this.tackle(p, now);
       this.updatePlayers(now);
       this.updateDoors(now);
       this.updateCameras(dt, now);
@@ -833,6 +944,7 @@ export class Match implements BotWorld {
         p.y = sp.y;
         p.tp++;
         p.status = 'active';
+        p.jail = null;
         p.stunImmuneUntil = now + 3000;
         this.emit({ type: 'released', playerId: p.id });
       }
@@ -888,9 +1000,14 @@ export class Match implements BotWorld {
         this.loot.delete(l.id);
         p.inventory.push({ id: l.id, type: l.type });
         p.weight += LOOT[l.type].weight;
-        p.collected += LOOT[l.type].value;
+        const worth = LOOT[l.type].value;
+        p.streak = now < p.streakUntil ? p.streak + 1 : 1;
+        p.streakUntil = now + STREAK_SECONDS * 1000;
+        const bonus = Math.round(worth * (Math.min(STREAK_MAX, (p.streak - 1) * STREAK_STEP) + (this.doubleUntil > now ? 1 : 0)));
+        p.bonus += bonus;
+        p.collected += worth + bonus;
         p.itemsCollected++;
-        this.emit({ type: 'loot_taken', lootId: l.id, by: p.id, lootType: l.type, value: LOOT[l.type].value });
+        this.emit({ type: 'loot_taken', lootId: l.id, by: p.id, lootType: l.type, value: worth, bonus, streak: p.streak });
         break;
       }
       case 'door': {
@@ -933,7 +1050,8 @@ export class Match implements BotWorld {
       }
       case 'extract': {
         const z = this.bank.extractions[t.id];
-        const value = p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0);
+        const value = p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0) + p.bonus;
+        p.bonus = 0;
         p.secured += value;
         p.inventory = [];
         p.weight = 0;
@@ -1013,6 +1131,7 @@ export class Match implements BotWorld {
       doors: this.doorState,
       alarmLevel: alarmLevel(this.alarm),
       speedMult: DIFFICULTY_SPEED[this.difficulty],
+      sightMult: this.blackoutUntil > now ? BLACKOUT_SIGHT : 1,
       players,
       isHidden: (p) => this.isHidden(p, now),
       onSpotted: (_g, p) => {
@@ -1027,7 +1146,10 @@ export class Match implements BotWorld {
   private arrest(p: SPlayer, now: number) {
     if (p.status !== 'active' || this.shielded(p, now)) return;
     p.status = 'detained';
-    p.statusUntil = now + DETENTION_SECONDS * 1000;
+    p.statusUntil = now + (p.bot ? BOT_DETENTION_SECONDS : DETENTION_SECONDS) * 1000;
+    p.jail = p.bot ? null : { since: now, hits: 0, readyAt: now + 700 };
+    p.streak = 0;
+    p.streakUntil = 0;
     p.action = null;
     p.moving = false;
     p.timesCaught++;
@@ -1084,6 +1206,7 @@ export class Match implements BotWorld {
       dir: Math.round(p.dir * 100) / 100,
       moving: p.moving,
       status: p.status,
+      dashing: p.dashUntil > now,
       shielded: this.shielded(p, now),
       connected: p.connected,
       action: p.action ? { kind: p.action.kind, progress: Math.min(1, (now - p.action.startedAt) / p.action.duration) } : null,
@@ -1109,6 +1232,8 @@ export class Match implements BotWorld {
       crates: this.crates.map((c) => c.availableAt <= now),
       smokes: this.smokes.map((s) => ({ id: s.id, x: Math.round(s.x), y: Math.round(s.y), r: s.r, until: s.until })),
       decoys: this.decoys.map((d) => ({ id: d.id, x: Math.round(d.x), y: Math.round(d.y), until: d.until })),
+      blackout: this.blackoutUntil > now,
+      double: this.doubleUntil > now,
     };
   }
 
@@ -1122,7 +1247,7 @@ export class Match implements BotWorld {
       inventory: p.inventory,
       weight: p.weight,
       capacity: cls.capacity,
-      carriedValue: p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0),
+      carriedValue: p.inventory.reduce((s, i) => s + LOOT[i.type].value, 0) + p.bonus,
       secured: p.secured,
       gadgets: p.gadgets,
       abilityReadyAt: p.abilityReadyAt,
@@ -1135,6 +1260,11 @@ export class Match implements BotWorld {
         ? { kind: p.action.kind, label: p.action.label, progress: Math.min(1, (now - p.action.startedAt) / p.action.duration), total: p.action.duration / 1000 }
         : null,
       speed: this.maxSpeed(p),
+      dashReadyAt: p.dashReadyAt,
+      bonus: p.bonus,
+      streak: p.streakUntil > now ? p.streak : 0,
+      streakUntil: p.streakUntil,
+      jail: p.jail,
       everDetected: p.everDetected,
     };
   }

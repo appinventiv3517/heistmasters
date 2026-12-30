@@ -26,6 +26,7 @@ export interface GuardContext {
   doors: DoorState;
   alarmLevel: number;
   speedMult: number;
+  sightMult: number;
   players: SPlayer[];
   isHidden(p: SPlayer): boolean;
   onSpotted(g: Guard, p: SPlayer): void;
@@ -123,7 +124,7 @@ export class Guard {
   }
 
   private visionRange(ctx: GuardContext) {
-    return GUARD.visionRange * (1 + 0.08 * ctx.alarmLevel);
+    return GUARD.visionRange * (1 + 0.08 * ctx.alarmLevel) * ctx.sightMult;
   }
 
   private canSee(p: SPlayer, ctx: GuardContext, chasing: boolean): boolean {

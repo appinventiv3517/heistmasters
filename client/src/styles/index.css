@@ -100,6 +100,22 @@ body {
   -webkit-text-stroke: 0.16em #07060d;
   paint-order: stroke fill;
 }
+.letterbox {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  height: 0;
+  background: #000;
+  transition: height 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.letterbox-on {
+  height: 9.5%;
+}
+.jail-bars {
+  background: repeating-linear-gradient(90deg, transparent 0 56px, #20242e 56px 59px, #8d95a5 64px, #3a404d 72px, #14161c 74px 76px), rgba(4, 6, 12, 0.72);
+}
 .hero-panel {
   display: flex;
   flex-direction: column;

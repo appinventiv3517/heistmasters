@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BANK_IDS, BANKS, BLINK_DISTANCE, circleCollides, dist, extractionRect, LOOT, SNARE_RADIUS, type ClassId } from '@heist/shared';
+import { BANK_IDS, BANKS, BLINK_DISTANCE, circleCollides, dist, extractionRect, jailNeedle, jailZone, LOOT, SNARE_RADIUS, type ClassId } from '@heist/shared';
 import { interactAndWait, makeMatch, walkTo } from './helpers';
+import { findPath } from '../src/security/pathfinding';
 
 const { doors: DOORS, extractions: EXTRACTIONS, console: SECURITY_CONSOLE } = BANKS.meridian;
 
@@ -133,7 +134,7 @@ describe('match simulation', () => {
     expect(p1.timesCaught).toBe(1);
     expect(p1.status).toBe('detained');
     expect(p1.inventory).toHaveLength(0); // the only item was dropped
-    for (let i = 0; i < 20 * 5; i++) ctx.clock.tick();
+    for (let i = 0; i < 20 * 10; i++) ctx.clock.tick();
     expect(p1.status).toBe('active');
     expect(p1.y).toBeGreaterThan(38 * 32); // back at the entrance
   });
@@ -318,6 +319,93 @@ describe('new hero powers', () => {
   });
 });
 
+describe('dash, streaks, jail and surprises', () => {
+  it('dash is quick, recharges, and knocks one item out of a loaded rival', () => {
+    const ctx = makeMatch(2, { guards: false });
+    const [p, rival] = [...ctx.match.players.values()];
+    rival.x = p.x + 95;
+    rival.y = p.y;
+    rival.inventory = [{ id: 901, type: 'gold' }, { id: 902, type: 'cash' }];
+    rival.weight = 4;
+    ctx.match.handleDash('p0', ctx.clock.now);
+    const from = p.x;
+    for (let i = 0; i < 5; i++) {
+      ctx.clock.tick();
+      ctx.match.handleMove('p0', { x: p.x + 19, y: p.y, dir: 0, moving: true, tp: p.tp }, ctx.clock.now);
+    }
+    expect(p.tp).toBe(1); // accepted without a correction
+    expect(p.x - from).toBeGreaterThan(80);
+    ctx.clock.tick();
+    expect(rival.inventory).toHaveLength(1);
+    expect(rival.status).toBe('stunned');
+    const until = p.dashUntil;
+    ctx.match.handleDash('p0', ctx.clock.now);
+    expect(p.dashUntil).toBe(until);
+  });
+
+  it('cannot be used to outrun the speed limit', () => {
+    const ctx = makeMatch(2, { guards: false });
+    const p = ctx.match.players.get('p0')!;
+    const from = p.x;
+    ctx.match.handleDash('p0', ctx.clock.now);
+    ctx.clock.tick();
+    ctx.match.handleMove('p0', { x: p.x + 400, y: p.y, dir: 0, moving: true, tp: p.tp }, ctx.clock.now);
+    expect(p.x - from).toBeLessThan(170);
+  });
+
+  it('quick grabs build a bonus that is banked on escape', () => {
+    const ctx = makeMatch(2, { guards: false });
+    const p = ctx.match.players.get('p0')!;
+    const exit = extractionRect(EXTRACTIONS[0]);
+    p.x = exit.x + exit.w / 2;
+    p.y = exit.y + exit.h / 2;
+    for (let i = 0; i < 3; i++) {
+      const [l] = ctx.match.debugLoot().filter((x) => x.type === 'cash');
+      l.x = p.x;
+      l.y = p.y;
+      interactAndWait(ctx, 'p0', { kind: 'loot', id: l.id }, LOOT.cash.collectSeconds);
+    }
+    expect(p.bonus).toBe(500 * 0.15 + 500 * 0.3);
+    interactAndWait(ctx, 'p0', { kind: 'extract', id: 0 }, 3.2);
+    expect(p.secured).toBe(1500 + 225);
+  });
+
+  it('three good picks open the cell early; bad timing does not', () => {
+    const jailed = () => {
+      const ctx = makeMatch(2, { guards: false });
+      const p = ctx.match.players.get('p0')!;
+      (ctx.match as any).arrest(p, ctx.clock.now);
+      return { ctx, p };
+    };
+    const good = jailed();
+    for (let i = 0; i < 20 * 8 && good.p.status === 'detained'; i++) {
+      good.ctx.clock.tick();
+      const lock = good.p.jail;
+      if (lock && Math.abs(jailNeedle(lock, good.ctx.clock.now) - jailZone(lock)) < 0.08) good.ctx.match.handlePick('p0', good.ctx.clock.now, good.ctx.clock.now);
+    }
+    expect(good.p.status).toBe('active');
+    expect(good.p.jail).toBeNull();
+    const bad = jailed();
+    for (let i = 0; i < 20 * 8; i++) {
+      bad.ctx.clock.tick();
+      const lock = bad.p.jail!;
+      if (Math.abs(jailNeedle(lock, bad.ctx.clock.now) - jailZone(lock)) > 0.2) bad.ctx.match.handlePick('p0', bad.ctx.clock.now, bad.ctx.clock.now);
+    }
+    expect(bad.p.status).toBe('detained');
+    expect(bad.p.jail!.hits).toBe(0);
+  });
+
+  it('every surprise happens once, and new loot can be reached', () => {
+    const ctx = makeMatch(2, { guards: false });
+    while (!ctx.match.ended) ctx.clock.tick(100);
+    const seen = ctx.log.events.filter((e) => e.type === 'surprise').map((e) => e.kind).sort();
+    expect(seen).toEqual(['blackout', 'cashrain', 'double', 'jackpot']);
+    const s = BANKS.meridian.playerSpawns[0];
+    const closed = { grid: BANKS.meridian.grid, open: DOORS.map(() => false) };
+    for (const e of ctx.log.events.filter((x) => x.reason === 'surprise')) for (const l of e.items) expect(findPath(s.x, s.y, l.x, l.y, closed)).not.toBeNull();
+  });
+});
+
 describe('rewind', () => {
   it('returns a player to where they were, shakes off a chase, and then recharges', () => {
     const ctx = makeMatch(2, { guards: false });
@@ -346,7 +434,7 @@ describe('rewind', () => {
     for (let i = 0; i < 20 * 90 && p.timesCaught === 0; i++) ctx.clock.tick();
     expect(p.status).toBe('detained');
     ctx.match.handleRewind('p1', ctx.clock.now);
-    for (let i = 0; i < 20 * 4 + 2; i++) ctx.clock.tick();
+    for (let i = 0; i < 20 * 9 + 2; i++) ctx.clock.tick();
     expect(p.status).toBe('active');
     ctx.match.handleRewind('p1', ctx.clock.now);
     expect(p.y).toBeGreaterThan(38 * 32);

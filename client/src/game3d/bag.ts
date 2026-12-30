@@ -3,10 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const steps = new THREE.DataTexture(new Uint8Array([70, 140, 205, 255]), 4, 1, THREE.RedFormat);
-steps.needsUpdate = true;
-
-export const toon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: steps });
+export const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.28, envMapIntensity: 1 });
 /** Ignores lighting; bright enough to trigger the bloom pass. */
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 glow.color.setScalar(1.7);
@@ -66,14 +63,14 @@ export class Bag {
       const geo = mergeGeometries(list)!;
       list.forEach((g) => g.dispose());
       const mesh = new THREE.Mesh(geo, mat);
-      if (mat === toon) {
+      if (mat === paint) {
         mesh.castShadow = castShadow;
         mesh.receiveShadow = true;
         if (outline) mesh.add(new THREE.Mesh(geo, ink));
       }
       group.add(mesh);
     };
-    merge(this.solid, toon);
+    merge(this.solid, paint);
     merge(this.lit, glow);
     return group;
   }
@@ -83,10 +80,11 @@ export class Bag {
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
+    if (o.userData.sharedArt) return;
     m.geometry?.dispose();
     const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {
-      if (mat === toon || mat === glow || mat === ink) continue;
+      if (mat === paint || mat === glow || mat === ink) continue;
       (mat as THREE.MeshBasicMaterial).map?.dispose();
       mat.dispose();
     }

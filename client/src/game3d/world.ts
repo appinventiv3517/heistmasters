@@ -2,14 +2,28 @@
 import * as THREE from 'three';
 import { extractionRect, MAP_H, MAP_W, TILE, Tile, type BankDef, type DoorDef, type FurnitureDef } from '@heist/shared';
 import { FLOOR_BASE, shade } from '../game/maps/palette';
+import { wallTexture } from './textures';
 import { Bag, ball, box, gem, pill, ringGeo, tube } from './bag';
 
-export const WALL_H = 1.2;
+export const WALL_H = 1.45;
 const css = (c: number, a = 1) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
 const noise = (x: number, y: number) => {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
   return n - Math.floor(n);
 };
+
+/** Where lamps hang: one per ordinary room, several along halls. */
+function lampSpots(bank: BankDef) {
+  const out: { x: number; z: number; r: number; color: number }[] = [];
+  for (const q of bank.rooms) {
+    const w = q.x2 - q.x1 + 1;
+    const d = q.y2 - q.y1 + 1;
+    const nx = Math.max(1, Math.round(w / 9));
+    const nz = Math.max(1, Math.round(d / 9));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) out.push({ x: q.x1 + ((i + 0.5) / nx) * w, z: q.y1 + ((j + 0.5) / nz) * d, r: 4.6, color: q.id === 'vault' ? bank.theme.accent : 0xffdca6 });
+  }
+  return out;
+}
 
 function paintFloor(bank: BankDef, px: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -86,6 +100,33 @@ function paintFloor(bank: BankDef, px: number): HTMLCanvasElement {
     g.fillText(r.name.toUpperCase(), 0, 0);
     g.restore();
   }
+  // Contact shadows: soft dark edges where floor meets walls and furniture.
+  // Drawn small and blurred once: a filter on every rectangle would freeze the page.
+  const q = 12;
+  const flat = document.createElement('canvas');
+  const soft = document.createElement('canvas');
+  flat.width = soft.width = MAP_W * q;
+  flat.height = soft.height = MAP_H * q;
+  const fg = flat.getContext('2d')!;
+  for (const f of bank.furniture) if (f.solid) fg.fillRect((f.x1 - 0.12) * q, (f.y1 - 0.05) * q, (f.x2 - f.x1 + 1.24) * q, (f.y2 - f.y1 + 1.3) * q);
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (isWall(x, y)) fg.fillRect((x - 0.22) * q, (y - 0.12) * q, 1.44 * q, 1.42 * q);
+  const sg = soft.getContext('2d')!;
+  sg.filter = 'blur(2.5px)';
+  sg.drawImage(flat, 0, 0);
+  g.globalAlpha = 0.6;
+  g.drawImage(soft, 0, 0, c.width, c.height);
+  g.globalAlpha = 1;
+  // Pools of lamplight.
+  g.globalCompositeOperation = 'soft-light';
+  for (const l of lampSpots(bank)) {
+    const rad = l.r * px;
+    const grd = g.createRadialGradient(l.x * px, l.z * px, 0, l.x * px, l.z * px, rad);
+    grd.addColorStop(0, css(l.color, 0.95));
+    grd.addColorStop(1, css(l.color, 0));
+    g.fillStyle = grd;
+    g.fillRect(l.x * px - rad, l.z * px - rad, rad * 2, rad * 2);
+  }
+  g.globalCompositeOperation = 'source-over';
   for (const e of bank.extractions) {
     const r = extractionRect(e);
     const k = px / TILE;
@@ -260,7 +301,7 @@ export function buildWorld(bank: BankDef, quality: { floorPx: number; outline: b
   const tex = new THREE.CanvasTexture(paintFloor(bank, quality.floorPx));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = quality.anisotropy;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W, MAP_H), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.15 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W, MAP_H), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.2, envMapIntensity: 0.9 }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(MAP_W / 2, 0, MAP_H / 2);
   floor.receiveShadow = true;
@@ -275,6 +316,7 @@ export function buildWorld(bank: BankDef, quality: { floorPx: number; outline: b
     return false;
   };
   const walls = new Bag();
+  const faces: { x: number; y: number; ry: number }[] = [];
   for (let y = 0; y < MAP_H; y++)
     for (let x = 0; x < MAP_W; x++) {
       if (!visible(x, y)) continue;
@@ -282,12 +324,63 @@ export function buildWorld(bank: BankDef, quality: { floorPx: number; outline: b
       while (x < MAP_W && visible(x, y)) x++;
       const len = x - start;
       const cx = start + len / 2;
-      walls.add(box(), shade(theme.wallFace, 1.35), { at: [cx, WALL_H / 2, y + 0.5], size: [len, WALL_H, 1] });
-      walls.add(box(), shade(theme.wall, 1.1), { at: [cx, WALL_H + 0.02, y + 0.5], size: [len, 0.05, 1] });
-      // Skirting glow along faces the player can see.
-      for (let t = start; t < start + len; t++) if (!wall(t, y + 1)) walls.add(box(), theme.accent, { at: [t + 0.5, WALL_H - 0.1, y + 1.005], size: [1, 0.05, 0.02], glow: true });
+      walls.add(box(), shade(theme.wall, 1.25), { at: [cx, WALL_H + 0.03, y + 0.5], size: [len, 0.07, 1] });
+      for (let t = start; t < start + len; t++) {
+        if (!wall(t, y + 1)) {
+          faces.push({ x: t + 0.5, y: y + 1, ry: 0 });
+          walls.add(box(), theme.accent, { at: [t + 0.5, WALL_H + 0.01, y + 1.015], size: [1, 0.05, 0.03], glow: true });
+          // Wall lamps and pilasters break up long walls.
+          if (t % 5 === 2) walls.add(box(), shade(theme.accent, 0.7), { at: [t + 0.5, 0.92, y + 1.06], size: [0.16, 0.3, 0.1] }).add(ball(), 0xffe2a8, { at: [t + 0.5, 1.12, y + 1.12], size: 0.2, glow: true });
+          if (t % 5 === 0) walls.add(box(), shade(theme.wallFace, 1.7), { at: [t + 0.5, WALL_H / 2, y + 1.05], size: [0.34, WALL_H, 0.12] }).add(box(), shade(theme.accent, 0.8), { at: [t + 0.5, WALL_H - 0.12, y + 1.06], size: [0.42, 0.1, 0.16] }).add(box(), shade(theme.wallFace, 1.1), { at: [t + 0.5, 0.09, y + 1.07], size: [0.44, 0.18, 0.18] });
+        }
+        if (!wall(t, y - 1)) faces.push({ x: t + 0.5, y, ry: Math.PI });
+        if (!wall(t + 1, y)) faces.push({ x: t + 1, y: y + 0.5, ry: Math.PI / 2 });
+        if (!wall(t - 1, y)) faces.push({ x: t, y: y + 0.5, ry: -Math.PI / 2 });
+      }
     }
   root.add(walls.build(false));
+  const panel = wallTexture(theme.wallFace, theme.accent, theme.motif);
+  const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, WALL_H), new THREE.MeshStandardMaterial({ map: panel.map, bumpMap: panel.bump, bumpScale: 3, roughness: 0.5, metalness: 0.25 }), faces.length);
+  const at = new THREE.Object3D();
+  faces.forEach((f, i2) => {
+    at.position.set(f.x, WALL_H / 2, f.y);
+    at.rotation.set(0, f.ry, 0);
+    at.updateMatrix();
+    panels.setMatrixAt(i2, at.matrix);
+  });
+  panels.castShadow = panels.receiveShadow = true;
+  root.add(panels);
+  // Hanging light shafts, one instanced mesh.
+  const spots = lampSpots(bank);
+  const cone = new THREE.CylinderGeometry(0.16, 1.9, 3.4, 20, 1, true);
+  const fade = new Float32Array(cone.getAttribute('position').count * 3);
+  for (let v = 0; v < fade.length / 3; v++) fade.fill(cone.getAttribute('position').getY(v) > 0 ? 1 : 0, v * 3, v * 3 + 3);
+  cone.setAttribute('color', new THREE.BufferAttribute(fade, 3));
+  const shafts = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.075, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), spots.length);
+  spots.forEach((l, i2) => {
+    shafts.setMatrixAt(i2, new THREE.Matrix4().makeTranslation(l.x, 1.7, l.z));
+    shafts.setColorAt(i2, new THREE.Color(l.color));
+  });
+  root.add(shafts);
+  // The world outside: the bank's own painting, far below and out of focus.
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W * 2.6, MAP_H * 2.8), new THREE.MeshBasicMaterial({ color: 0x5a5f70, fog: false }));
+  sky.rotation.x = -Math.PI / 2;
+  sky.position.set(MAP_W / 2, -9, MAP_H / 2);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 340;
+    const x = c.getContext('2d')!;
+    x.filter = 'blur(7px) saturate(1.2)';
+    x.drawImage(img, -12, -12, 536, 364);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    sky.material.map = t;
+    sky.material.needsUpdate = true;
+  };
+  img.src = `/art/bank-${bank.id}.webp`;
+  root.add(sky);
 
   const things = new Bag();
   for (const f of bank.furniture) furnish(things, f, bank);

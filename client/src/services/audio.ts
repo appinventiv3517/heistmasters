@@ -21,7 +21,11 @@ export type SfxName =
   | 'caught'
   | 'ability'
   | 'tick'
-  | 'join';
+  | 'join'
+  | 'dash'
+  | 'tackle'
+  | 'pin'
+  | 'surprise';
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -85,6 +89,57 @@ class AudioEngine {
     src.connect(f).connect(g).connect(this.master!);
     src.start(t);
     src.stop(t + dur + 0.05);
+  }
+
+  /** Rising chime for each grab in a streak. */
+  streak(n: number) {
+    if (!this.ctx || this.muted) return;
+    const root = 523 * 2 ** (Math.min(n, 8) / 12);
+    [1, 1.26, 1.5].forEach((k, i) => this.tone(root * k, 0.14, 'triangle', 0.13, i * 0.05));
+  }
+
+  private musicLevel = -1;
+  private musicTimer: number | null = null;
+  private nextBeat = 0;
+  private step = 0;
+  /** Generative score: -1 off, 0 suspense, 1 sneaking, 2 tense, 3 full chase. */
+  music(level: number) {
+    this.musicLevel = level;
+    if (level < 0) {
+      if (this.musicTimer !== null) window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+      return;
+    }
+    if (!this.ctx || this.musicTimer !== null) return;
+    this.nextBeat = this.ctx.currentTime + 0.1;
+    this.step = 0;
+    this.musicTimer = window.setInterval(() => this.compose(), 90);
+  }
+
+  private compose() {
+    const ctx = this.ctx!;
+    const level = this.musicLevel;
+    const sixteenth = 60 / (96 + Math.max(0, level) * 12) / 4;
+    if (this.nextBeat < ctx.currentTime - 0.5) this.nextBeat = ctx.currentTime + 0.05; // tab was asleep
+    while (this.nextBeat < ctx.currentTime + 0.25) {
+      const at = this.nextBeat - ctx.currentTime;
+      const s = this.step % 16;
+      const bar = Math.floor(this.step / 16);
+      const root = [38, 38, 41, 36][bar % 4]; // D minor-ish wander
+      const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+      if (!this.muted) {
+        if ([0, 3, 6, 10, 12].includes(s)) this.tone(hz(root + (s === 10 ? 7 : s === 12 ? 10 : 0)), sixteenth * 1.8, 'triangle', 0.13, at);
+        if (level >= 1 && s % 4 === 2) this.noise(0.04, 0.035, at, 8000, 9000, 'highpass');
+        if (level >= 1 && (s === 4 || s === 12)) this.noise(0.09, 0.05, at, 2200, 900);
+        if (level >= 2 && s % 4 === 0) this.tone(120, 0.13, 'sine', 0.24, at, 42);
+        if (level >= 2 && s % 2 === 1) this.noise(0.03, 0.03, at, 9000, 9500, 'highpass');
+        if (level >= 3 && s % 2 === 0) this.tone(hz(root + 24 + [0, 3, 7, 10, 12, 10, 7, 3][(s / 2) % 8]), sixteenth * 1.2, 'sawtooth', 0.035, at);
+        if (level === 0 && s === 0) this.tone(hz(root + 12), sixteenth * 14, 'sine', 0.05, at);
+        if (level >= 1 && level < 3 && bar % 2 === 1 && [2, 5, 9].includes(s)) this.tone(hz(root + 36 + (s === 5 ? 3 : s === 9 ? 7 : 0)), 0.16, 'sine', 0.04, at);
+      }
+      this.nextBeat += sixteenth;
+      this.step++;
+    }
   }
 
   play(name: SfxName, minGapMs = 40) {
@@ -163,6 +218,21 @@ class AudioEngine {
       case 'ability':
         this.tone(300, 0.35, 'sine', 0.16, 0, 900);
         this.noise(0.3, 0.06, 0, 3000, 8000, 'highpass');
+        break;
+      case 'dash':
+        this.noise(0.22, 0.16, 0, 900, 4200);
+        break;
+      case 'tackle':
+        this.tone(140, 0.25, 'square', 0.2, 0, 45);
+        this.noise(0.2, 0.25, 0, 1800, 200, 'lowpass');
+        break;
+      case 'pin':
+        this.tone(1900, 0.05, 'square', 0.1);
+        this.tone(2500, 0.12, 'triangle', 0.14, 0.04);
+        break;
+      case 'surprise':
+        [392, 523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, 'sawtooth', 0.07, i * 0.055));
+        this.noise(0.6, 0.06, 0.1, 3000, 9000, 'highpass');
         break;
       case 'tick':
         this.tone(1200, 0.03, 'square', 0.05);

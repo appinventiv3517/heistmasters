@@ -4,23 +4,29 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { alarmLevel, CAMERA_FOV, CAMERA_RANGE, GUARD, hex, LOOT, MAP_H, MAP_W, raycast, TILE, type LootItemNet, type PlayerNet } from '@heist/shared';
+import { alarmLevel, CAMERA_FOV, CAMERA_RANGE, GUARD, BLACKOUT_SIGHT, hex, JAIL_PINS, LOOT, MAP_H, MAP_W, raycast, TILE, type GameEvent, type LootItemNet, type PlayerNet } from '@heist/shared';
 import { loadComicFont } from '../game/effects/comic';
 import { HeistController, type LocalPlayer } from '../game/HeistController';
 import type { GameClient } from '../game/net/GameClient';
 import { pickResolution } from '../game/quality';
 import { isTouchDevice } from '../services/settings';
 import { useApp } from '../store/appStore';
-import { inputState } from '../store/hudStore';
+import { inputState, useHud } from '../store/hudStore';
 import { Bag, disposeTree, gem, ringGeo } from './bag';
 import { Fx3D, sizeSprite, textSprite } from './fx3d';
-import { makeCamera, makeCrate, makeGuard, makeHero, makeLoot, type Figure } from './models';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeFigure, preloadFigures, type Figure } from './figure';
+import { FilmShader } from './grade';
+import { Jail } from './jail';
+import { makeCamera, makeCrate, makeLoot } from './models';
+import { glowTexture } from './textures';
 import { buildWorld, Door3D, type Lamp } from './world';
 
 const K = 1 / TILE;
 const FAN_RAYS = 20;
 const MAX_FANS = 30;
-const CAMERA_TILT = new THREE.Vector3(0, 15, 12).normalize();
+const CAMERA_TILT = new THREE.Vector3(0, 13.5, 12).normalize();
 
 interface Actor {
   fig: Figure;
@@ -53,6 +59,17 @@ export class Heist3D {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 1, 90);
   private composer: EffectComposer | null = null;
+  private world: RenderPass | null = null;
+  private film: ShaderPass | null = null;
+  private jail: Jail | null = null;
+  private env: THREE.Texture;
+  private dust: THREE.Points;
+  /** 0..1 push-in for dramatic moments; decays by itself. */
+  private drama = 0;
+  private hit = 0;
+  private lead = new THREE.Vector3();
+  private dist = 15;
+  private hemi: THREE.HemisphereLight;
   private fx: Fx3D;
   private ctl: HeistController;
   private me: LocalPlayer;
@@ -91,7 +108,7 @@ export class Heist3D {
     const low = graphics === 'performance';
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     parent.appendChild(this.renderer.domElement);
@@ -104,17 +121,23 @@ export class Heist3D {
     this.me = { x: self.x, y: self.y, dir: -Math.PI / 2, tp: self.tp, moving: false };
     this.focus = new THREE.Vector3(self.x * K, 0, self.y * K);
     this.scene.background = new THREE.Color(0x04050a);
-    this.scene.fog = new THREE.Fog(0x04050a, 26, 52);
+    this.scene.fog = new THREE.Fog(0x05070f, 24, 60);
 
     // Night-time base light, a shadow-casting key light and a warm pool round the player.
-    this.scene.add(new THREE.HemisphereLight(0xbcd0ff, bank.theme.wall, 0.75));
+    this.hemi = new THREE.HemisphereLight(0xbcd0ff, bank.theme.wall, 0.55);
+    this.scene.add(this.hemi);
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+    this.scene.environment = this.env;
+    this.scene.environmentIntensity = 0.34;
     this.moon = new THREE.DirectionalLight(0xcfdcff, 1.15);
     this.moon.castShadow = !low;
     this.moon.shadow.mapSize.setScalar(isTouchDevice() ? 1024 : 2048);
     Object.assign(this.moon.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 1, far: 40 });
     this.moon.shadow.normalBias = 0.04;
     this.scene.add(this.moon, this.moon.target);
-    this.aura = new THREE.PointLight(0xffe2b8, 13, 10, 1.5);
+    this.aura = new THREE.PointLight(0xffe2b8, 7, 9, 1.4);
     this.scene.add(this.aura);
     for (let i = 0; i < (low ? 2 : 4); i++) {
       const t = new THREE.SpotLight(0xfff0c0, 0, 8.5, 0.52, 0.5, 1.1);
@@ -172,11 +195,20 @@ export class Heist3D {
     fanMesh.frustumCulled = false;
     this.scene.add(fanMesh);
 
+    const motes = new Float32Array(260 * 3);
+    for (let i = 0; i < motes.length; i++) motes[i] = Math.random();
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(motes, 3));
+    this.dust = new THREE.Points(mg, new THREE.PointsMaterial({ map: glowTexture(), color: 0xffe9c4, size: 0.09, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.dust.scale.set(26, 3.6, 20);
+    this.dust.frustumCulled = false;
+    this.scene.add(this.dust);
+
     this.rebuildLoot();
     for (const info of client.players.values()) {
-      const fig = makeHero(info.classId);
+      const fig = makeFigure(info.classId);
       const root = new THREE.Group();
-      root.add(fig.root);
+      root.add(fig.root, fig.bust);
       const isYou = info.id === client.you;
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 36), new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.9 }));
       ring.rotation.x = -Math.PI / 2;
@@ -187,10 +219,10 @@ export class Heist3D {
       bar.visible = false;
       const tag = textSprite(info.name, { color: isYou ? '#5effc1' : hex(info.color), font: '600 {px}px Inter, sans-serif' });
       sizeSprite(tag, 0.32);
-      tag.position.y = 2.25;
+      tag.position.set(0, 2.1, -0.75);
       const bag = new Bag().add(gem(), 0x7a5a34, { at: [0, 0, 0], size: [0.34, 0.42, 0.34] }).build();
-      bag.position.set(-0.3, 0.62, 0);
-      fig.root.add(bag);
+      bag.position.set(0.55, 0.5, 0.1);
+      root.add(bag);
       root.add(ring, bar, tag);
       this.scene.add(root);
       this.players.set(info.id, { fig, root, stride: 0, effort: 0, lastX: 0, lastY: 0, tag, status: null, statusText: '', ring, bar, fort: null, bag, gone: false });
@@ -216,9 +248,10 @@ export class Heist3D {
     if (hdr && !low) {
       // Light is computed in a wide floating-point range; bloom lets the brightest parts spill over.
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.55, 0.9));
+      this.composer.addPass((this.world = new RenderPass(this.scene, this.camera)));
+      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.36, 0.5, 0.97));
       this.composer.addPass(new OutputPass());
+      this.composer.addPass((this.film = new ShaderPass(FilmShader)));
     }
     this.resize();
     this.observer = new ResizeObserver(() => {
@@ -228,15 +261,35 @@ export class Heist3D {
     });
     this.observer.observe(parent);
     if (new URLSearchParams(window.location.search).has('debug')) {
-      (window as unknown as { __HEIST__: unknown }).__HEIST__ = { client, me: this.me, input: inputState, debug: this.debug, info: this.renderer.info };
+      (window as unknown as { __HEIST__: unknown }).__HEIST__ = { client, me: this.me, input: inputState, debug: this.debug, info: this.renderer.info, loadMs: Math.round(performance.now() - this.last) };
     }
+    void preloadFigures([...client.players.values()].map((q) => q.classId));
+    void preloadFigures(['guard', 'police']);
+    this.unsub = client.onGameEvents((es) => es.forEach((e) => this.react(e)));
     this.renderer.setAnimationLoop(this.frame);
+  }
+
+  private unsub: () => void;
+  /** Camera reactions to big moments. */
+  private react(e: GameEvent) {
+    const you = this.client.you;
+    if (e.type === 'loot_taken' && e.by === you) this.drama = Math.max(this.drama, e.value >= 5000 ? 1 : 0.25);
+    else if (e.type === 'door' && e.open && this.client.bank.doors[e.doorId]?.kind === 'vault') this.drama = 1;
+    else if ((e.type === 'detected' || e.type === 'tackled' || e.type === 'stunned') && e.playerId === you) this.hit = 1;
+    else if (e.type === 'pick' && e.playerId === you && this.jail) {
+      this.jail.shake();
+      this.jail.open = e.hits >= JAIL_PINS;
+    }
   }
 
   destroy() {
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
+    this.unsub();
     this.ctl.dispose();
+    if (this.jail) disposeTree(this.jail.scene);
+    this.env.dispose();
+    useHud.getState().set({ cine: false });
     disposeTree(this.scene);
     this.composer?.dispose();
     this.renderer.dispose();
@@ -300,9 +353,16 @@ export class Heist3D {
     this.drawGuards(sample.guards, dt, now);
     this.drawWorld(sample.cameraAngles, dt, now);
     this.fx.update(dt);
-    this.aim(dt);
-    if (this.composer) this.composer.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    this.aim(dt, now);
+    this.showJail(dt);
+    const scene = this.jail?.scene ?? this.scene;
+    const camera = this.jail?.camera ?? this.camera;
+    if (this.composer && this.world) {
+      this.world.scene = scene;
+      this.world.camera = camera;
+      this.grade(dt, now);
+      this.composer.render(dt);
+    } else this.renderer.render(scene, camera);
     this.ctl.afterFrame(dt * 1000);
     this.watchSpeed(now);
   };
@@ -328,18 +388,87 @@ export class Heist3D {
     }
   }
 
-  private aim(dt: number) {
+  private showJail(dt: number) {
+    const inside = this.client.self.status === 'detained';
+    if (inside && !this.jail) this.jail = new Jail(this.client.players.get(this.client.you)!.classId, this.env);
+    else if (!inside && this.jail) {
+      disposeTree(this.jail.scene);
+      this.jail = null;
+      this.focus.set(this.me.x * K, 0, this.me.y * K);
+    }
+    this.jail?.update(dt, this.camera.aspect);
+  }
+
+  private grade(dt: number, now: number) {
+    if (!this.film) return;
+    const u = this.film.uniforms;
+    const chased = [...this.guards.values()].some((g) => g.chase && g.root.position.distanceTo(this.focus) < 9);
+    const alarm = this.client.latest.alarm / 100;
+    this.hit = Math.max(0, this.hit - dt * 1.6);
+    const danger = this.jail ? 0.12 : Math.max(this.hit, chased ? 0.42 + Math.sin(now / 140) * 0.12 : alarm * 0.16);
+    u.danger.value += (danger - u.danger.value) * Math.min(1, dt * 6);
+    u.lens.value += ((this.jail ? 0.25 : this.intro > 0 ? 1 : 0.32 + this.drama * 0.5) - u.lens.value) * Math.min(1, dt * 4);
+    u.time.value = (now / 1000) % 60;
+    u.aspect.value = this.camera.aspect;
+  }
+
+  /** Remaining share of the opening shot, 1 → 0. */
+  private intro = 0;
+
+  private aim(dt: number, now: number) {
+    const snap = this.client.latest;
     const f = this.debug.focus ?? this.me;
-    // Stay over the building rather than showing the void beyond its walls.
-    const x = THREE.MathUtils.clamp(f.x * K, 9, MAP_W - 9);
-    const z = THREE.MathUtils.clamp(f.y * K, 5, MAP_H - 4.5);
-    this.focus.lerp(new THREE.Vector3(x, 0, z), Math.min(1, dt * 7));
+    // Look slightly ahead of the way we are running.
+    const run = this.me.moving ? 1.5 : 0;
+    this.lead.lerp(new THREE.Vector3(Math.cos(this.me.dir) * run, 0, Math.sin(this.me.dir) * run), Math.min(1, dt * 2.2));
+    const lead = this.debug.focus ? new THREE.Vector3() : this.lead;
+    const x = THREE.MathUtils.clamp(f.x * K + lead.x, 8, MAP_W - 8);
+    const z = THREE.MathUtils.clamp(f.y * K + lead.z, 4, MAP_H - 4);
+    this.focus.lerp(new THREE.Vector3(x, 0, z), Math.min(1, dt * 6));
+
+    this.drama = Math.max(0, this.drama - dt * 0.75);
+    const punch = Math.sin(Math.min(1, this.drama) * Math.PI) * 0.26;
+    const chased = [...this.guards.values()].some((g) => g.chase && g.root.position.distanceTo(this.focus) < 8);
+    const want = (this.debug.zoom ?? (chased ? 12.4 : 14)) * (1 - punch);
+    this.dist += (want - this.dist) * Math.min(1, dt * 2.6);
     // Narrow (phone) screens step back so the sides stay visible.
-    const far = (this.debug.zoom ?? 15.5) * Math.max(1, 1.15 / this.camera.aspect);
-    this.camera.position.copy(this.focus).addScaledVector(CAMERA_TILT, far);
+    const far = this.dist * Math.max(1, 1.15 / this.camera.aspect);
+    const to = this.focus.clone().addScaledVector(CAMERA_TILT, far);
+    // A hand-held drift keeps the frame alive.
+    to.x += Math.sin(now / 1900) * 0.12;
+    to.y += Math.sin(now / 2300) * 0.08;
+    const look = new THREE.Vector3(this.focus.x, 0.7, this.focus.z);
+
+    // Opening shot: sweep low from the vault and settle on the player.
+    const left = (this.client.init.prepEndsAt - this.client.serverNow()) / 1000;
+    const total = Math.min(8, (this.client.init.prepEndsAt - this.client.init.serverNow) / 1000);
+    this.intro = snap.phase === 'prep' && total > 2 && !this.debug.focus ? THREE.MathUtils.clamp((left - 0.8) / (total - 0.8), 0, 1) : 0;
+    if (this.intro > 0) {
+      const v = this.client.bank.rooms.find((r) => r.id === 'vault')!;
+      const k = 1 - this.intro;
+      const e = k * k * (3 - 2 * k);
+      const vault = new THREE.Vector3((v.x1 + v.x2 + 1) / 2, 0.8, (v.y1 + v.y2 + 1) / 2);
+      const a = 0.9 - k * 1.5;
+      const start = vault.clone().add(new THREE.Vector3(Math.sin(a) * 6.5, 3.4, Math.cos(a) * 6.5));
+      to.lerpVectors(start, to.clone(), Math.max(0, (e - 0.35) / 0.65));
+      to.y += Math.sin(Math.max(0, (e - 0.35) / 0.65) * Math.PI) * 5;
+      look.lerpVectors(vault, look.clone(), Math.max(0, (e - 0.3) / 0.7));
+    }
+    const cine = this.intro > 0 || !!this.jail;
+    if (useHud.getState().cine !== cine) useHud.getState().set({ cine });
+
+    this.camera.position.copy(to);
     const s = this.fx.shakeAmount;
     if (s > 0) this.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * s, 0, (Math.random() - 0.5) * s));
-    this.camera.lookAt(this.focus.x, 0.4, this.focus.z);
+    this.camera.lookAt(look);
+    this.camera.rotateZ(chased ? Math.sin(now / 330) * 0.012 : 0);
+    this.dust.position.set(this.focus.x - 13, 0, this.focus.z - 10);
+    this.dust.rotation.y = Math.sin(now / 9000) * 0.04;
+    (this.dust.material as THREE.PointsMaterial).opacity = 0.4 + Math.sin(now / 1200) * 0.12;
+    const dark = snap.blackout ? 0.18 : 1;
+    this.hemi.intensity += (0.55 * dark - this.hemi.intensity) * Math.min(1, dt * 5);
+    this.moon.intensity += (1.15 * dark - this.moon.intensity) * Math.min(1, dt * 5);
+    this.scene.environmentIntensity = 0.34 * Math.max(0.3, this.hemi.intensity / 0.55);
     this.moon.position.set(this.focus.x - 7, 16, this.focus.z + 5);
     this.moon.target.position.copy(this.focus);
     this.aura.position.set(this.me.x * K, 2.6, this.me.y * K);
@@ -350,7 +479,7 @@ export class Heist3D {
       const { l } = near[i];
       light.position.set(l.x, 3.2, l.z);
       light.color.set(l.color);
-      light.intensity = l.power;
+      light.intensity = l.power * (this.client.latest.blackout ? 0.1 : 1);
     });
   }
 
@@ -364,7 +493,7 @@ export class Heist3D {
     let turn = -dir - a.fig.root.rotation.y;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     a.fig.root.rotation.y += turn * Math.min(1, dt * 14);
-    a.fig.pose(a.stride, a.effort, now);
+    a.fig.pose(a.stride, a.effort, now, dir);
   }
 
   private setStatus(a: PlayerActor, text: string, color: string) {
@@ -375,7 +504,7 @@ export class Heist3D {
     if (!text) return;
     a.status = textSprite(text, { color });
     sizeSprite(a.status, 0.36);
-    a.status.position.y = 2.7;
+    a.status.position.set(0, 2.5, -0.85);
     a.root.add(a.status);
   }
 
@@ -394,7 +523,7 @@ export class Heist3D {
       a.bag.visible = p.carried > 0;
       a.bag.scale.setScalar(0.7 + Math.min(1, p.carried * 0.12));
       const down = status === 'stunned' || status === 'detained';
-      a.fig.root.rotation.z = THREE.MathUtils.lerp(a.fig.root.rotation.z, down ? 0.45 : 0, Math.min(1, dt * 9));
+      a.fig.bust.rotation.z = THREE.MathUtils.lerp(a.fig.bust.rotation.z, down ? 0.4 : 0, Math.min(1, dt * 9));
       if (!p.connected) this.setStatus(a, 'RECONNECTING', '#94a3b8');
       else if (status === 'detained') this.setStatus(a, 'BUSTED', '#ff3b5c');
       else if (status === 'stunned') this.setStatus(a, 'STUNNED', '#fde047');
@@ -424,11 +553,11 @@ export class Heist3D {
     for (const g of guards.values()) {
       let a = this.guards.get(g.id);
       if (!a) {
-        const fig = makeGuard(!!g.police);
+        const fig = makeFigure(g.police ? 'police' : 'guard');
         const root = new THREE.Group();
-        root.add(fig.root);
+        root.add(fig.root, fig.bust);
         const icon = textSprite('?', { color: '#ffb020' });
-        icon.position.y = 2.25;
+        icon.position.set(0, 2.2, -0.75);
         root.add(icon);
         this.scene.add(root);
         a = { fig, root, stride: 0, effort: 0, lastX: g.x, lastY: g.y, icon, iconText: '?', vines: null, chase: false, held: false };
@@ -443,7 +572,7 @@ export class Heist3D {
         a.iconText = icon;
         this.discard(a.icon);
         a.icon = textSprite(icon || ' ', { color: icon === '!' ? '#ff3b5c' : icon === '★' ? '#fde047' : '#ffb020' });
-        a.icon.position.y = 2.25;
+        a.icon.position.set(0, 2.2, -0.75);
         sizeSprite(a.icon, 0.6);
         a.root.add(a.icon);
       }
@@ -522,7 +651,7 @@ export class Heist3D {
       if (!cam.disabled) fan(def.x, def.y, ang, CAMERA_FOV, CAMERA_RANGE, cam.alert ? 0xff2040 : 0xffa020, cam.alert ? 0.4 : 0.1);
       else if (Math.random() < dt * 1.5) this.fx.burst(def.x, def.y, 0x38bdf8, 2, 50);
     });
-    const range = GUARD.visionRange * (1 + 0.08 * alarmLevel(snap.alarm));
+    const range = GUARD.visionRange * (1 + 0.08 * alarmLevel(snap.alarm)) * (snap.blackout ? BLACKOUT_SIGHT : 1);
     for (const a of this.guards.values()) {
       if (!a.held) fan(a.lastX, a.lastY, -a.fig.root.rotation.y, a.chase ? Math.PI * 0.6 : GUARD.visionFov, range, a.chase ? 0xff2040 : 0xfff0b0, a.chase ? 0.3 : 0.09);
     }

@@ -8,6 +8,7 @@ const CONTROLS: [string[], string][] = [
   [['W', 'A', 'S', 'D'], 'Move (arrow keys also work)'],
   [['E'], 'Interact – steal loot, hack/force doors, open crates, escape'],
   [['Q'], 'Hero power'],
+  [['Shift'], 'Dash – run into a loaded rival to knock loot out of their bag'],
   [['F'], 'Rewind – jump back to where you stood 3 seconds ago'],
   [['Space'], 'Use selected gadget'],
   [['R', '1-3'], 'Cycle / select gadget'],

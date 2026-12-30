@@ -6,6 +6,7 @@ import type {
   ClassId,
   GadgetType,
   InteractTarget,
+  JailLock,
   LootType,
   PlayerStatus,
 } from '@heist/shared';
@@ -60,6 +61,13 @@ export interface SPlayer extends MatchPlayerSeed {
   abilityReadyAt: number;
   abilityActiveUntil: number;
   rewindReadyAt: number;
+  dashReadyAt: number;
+  dashUntil: number;
+  tackled: boolean;
+  bonus: number;
+  streak: number;
+  streakUntil: number;
+  jail: JailLock | null;
   /** Recent positions, oldest first, for rewinding. */
   trail: { x: number; y: number; at: number }[];
   action: PlayerAction | null;

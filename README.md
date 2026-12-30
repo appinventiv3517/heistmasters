@@ -26,6 +26,9 @@ predicts. No paid services, accounts or API keys are needed.
 | **Presentation** | Procedurally drawn top-down art (no binary assets), lighting/darkness overlay, particles, door animations, alarm vignettes, Web Audio SFX with mute + volume, on-screen joystick for touch devices |
 | **Comic style** | Ink outlines, halftone shadows and burst words (ZAP!, KRAK!, BUSTED!) on top of the art; can be switched off in Settings |
 | **3D view** | Real-time 3D (three.js) with modelled heroes, guards, police and banks, live shadows, flashlight beams and floating-point HDR lighting with bloom; the classic 2D view stays available in Settings and is the automatic fallback. Both share `client/src/game/HeistController.ts` |
+| **Dash, streaks & surprises** | Shift dashes and knocks loot out of a loaded rival; quick grabs build a cash bonus; jackpots, cash rain, blackouts and double pay hit once each per heist |
+| **Jail** | Getting caught lands you in a 3D cell; stop the pick in the green three times to break out early (checked on the server) |
+| **Cinematic look** | Heroes sculpted from the painted artwork, opening camera sweep, letterboxing, edge blur, colour grade, light shafts and a generated score that follows the alarm |
 | **Rewind** | Press F to step back to where you stood 3 s ago (35 s recharge, validated on the server) |
 | **Graphics** | Renders at the screen's real pixel density, up to 4K, with sprites, map and text baked at matching detail. Auto lowers the resolution if the frame rate drops; Settings has 4K Ultra, Fast and an HDR-style colour and lighting switch (contrast, glow, Display-P3 where supported – not true HDR10 output) |
 | **Netcode** | 20 Hz authoritative tick, client-side prediction with server correction, 110 ms snapshot interpolation, per-event rate limiting, reconnection with a 45 s in-match grace period |
@@ -140,6 +143,7 @@ tests; it grants no extra power because the server validates everything.
 | W A S D / arrow keys | Move |
 | E | Interact: steal loot, hack/force doors, disable cameras (Monsoon), security console, gadget crates, escape |
 | Q | Hero ability |
+| Shift | Dash |
 | F | Rewind |
 | Space | Use the selected gadget |
 | R / 1–3 | Cycle / select gadget |

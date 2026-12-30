@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANK_IDS, circleCollides, CLASS_IDS, CLASSES, computeSpeed, type BankId, type BotLevel, type ClassId } from '@heist/shared';
+import { BANK_IDS, circleCollides, CLASS_IDS, CLASSES, computeSpeed, DASH_SPEED, type BankId, type BotLevel, type ClassId } from '@heist/shared';
 import { Match } from '../src/game/Match';
 
 function play(opts: { bank: BankId; levels: BotLevel[]; classes?: ClassId[]; seed: number; duration?: number; onTick?: (m: Match, now: number) => void }) {
@@ -32,11 +32,11 @@ describe.each(BANK_IDS)('computer players at %s', (bank) => {
         bank,
         levels: ['easy', 'medium', 'hard', 'hard'],
         seed: 11 + round,
-        onTick: (m) => {
+        onTick: (m, now) => {
           for (const p of m.players.values()) {
             const prev = last.get(p.id);
             // tp changes only on blink, release or a server correction.
-            if (prev && prev.tp === p.tp) expect(Math.hypot(p.x - prev.x, p.y - prev.y)).toBeLessThanOrEqual(computeSpeed(p.classId, 0, 1) * 0.05 * 1.2);
+            if (prev && prev.tp === p.tp) expect(Math.hypot(p.x - prev.x, p.y - prev.y)).toBeLessThanOrEqual(computeSpeed(p.classId, 0, 1) * 0.05 * 1.2 * (now < p.dashUntil + 60 ? DASH_SPEED : 1));
             if (p.status === 'active') expect(circleCollides(p.x, p.y, 8, m.doorState)).toBe(false);
             expect(p.weight).toBeLessThanOrEqual(CLASSES[p.classId].capacity);
             last.set(p.id, { x: p.x, y: p.y, tp: p.tp });

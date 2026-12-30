@@ -47,3 +47,23 @@ export function normalizeRoomCode(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 }
+
+// ── Jail lock ────────────────────────────────────────────────
+export interface JailLock {
+  since: number;
+  hits: number;
+  /** No attempt counts before this time. */
+  readyAt: number;
+}
+export const JAIL_PINS = 3;
+export const JAIL_ZONE = 0.1;
+/** Position 0..1 of the sweeping pick. Shared so the screen and the server always agree. */
+export function jailNeedle(l: JailLock, t: number): number {
+  const phase = ((t - l.since) / (1350 - l.hits * 220)) % 2;
+  return phase < 1 ? phase : 2 - phase;
+}
+/** Centre of the sweet spot for the current pin. */
+export function jailZone(l: JailLock): number {
+  const n = Math.sin((l.since % 100_000) * 0.0129 + l.hits * 78.233) * 43758.5453;
+  return 0.16 + (n - Math.floor(n)) * 0.68;
+}

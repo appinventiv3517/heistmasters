@@ -24,7 +24,8 @@ export const DISCONNECT_GRACE_MATCH_MS = 45_000;
 
 export const INTERACT_RANGE = 50;
 export const EXTRACT_SECONDS = 3;
-export const DETENTION_SECONDS = 4;
+export const DETENTION_SECONDS = 9; // people can pick the lock and get out sooner
+export const BOT_DETENTION_SECONDS = 5;
 export const ARREST_DROP_FRACTION = 0.5;
 export const STUN_DROP_FRACTION = 0.4;
 export const MAX_GADGETS = 3;
@@ -214,6 +215,22 @@ export const CLASS_IDS: ClassId[] = ['kilnheart', 'monsoon', 'tiltstrike', 'quil
 // Every hero can step back along their own path through time.
 export const REWIND_SECONDS = 3;
 export const REWIND_COOLDOWN = 35;
+
+// Dash: a short burst of speed that also knocks loot out of a rival's bag.
+export const DASH_SPEED = 2.7;
+export const DASH_SECONDS = 0.26;
+export const DASH_COOLDOWN = 3.2;
+export const TACKLE_RADIUS = 34;
+
+// Grab things in quick succession for bonus cash.
+export const STREAK_SECONDS = 9;
+export const STREAK_STEP = 0.15;
+export const STREAK_MAX = 0.75;
+
+// Surprises that shake up a heist.
+export type SurpriseKind = 'jackpot' | 'blackout' | 'cashrain' | 'double';
+export const SURPRISE_SECONDS: Record<SurpriseKind, number> = { jackpot: 0, blackout: 13, cashrain: 0, double: 13 };
+export const BLACKOUT_SIGHT = 0.55;
 
 // Ability tuning used by the server and by client visuals.
 export const MELTDOWN_RADIUS = 192;

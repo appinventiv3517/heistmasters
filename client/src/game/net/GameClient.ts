@@ -188,6 +188,13 @@ export class GameClient {
   ability() {
     socket.emit('game:ability');
   }
+  dash() {
+    socket.emit('game:dash');
+  }
+  /** Try the jail lock at the moment currently on screen. */
+  pick() {
+    socket.emit('game:pick', { t: this.serverNow() });
+  }
   rewind() {
     socket.emit('game:rewind');
   }

@@ -1,3 +1,5 @@
+import type { JailLock } from './rules';
+import type { SurpriseKind } from './constants';
 import type { BotLevel, ClassId, Difficulty, GadgetType, LootType, MatchDuration } from './constants';
 import type { BankId } from './map';
 
@@ -93,6 +95,7 @@ export interface PlayerNet {
   dir: number;
   moving: boolean;
   status: PlayerStatus;
+  dashing: boolean;
   shielded: boolean; // Pillow Fort active
   connected: boolean;
   action: { kind: ActionKind; progress: number } | null;
@@ -149,6 +152,8 @@ export interface Snapshot {
   crates: boolean[];
   smokes: SmokeNet[];
   decoys: DecoyNet[];
+  blackout: boolean;
+  double: boolean;
 }
 
 export interface CarriedItem {
@@ -170,6 +175,12 @@ export interface SelfState {
   abilityReadyAt: number;
   abilityActiveUntil: number;
   rewindReadyAt: number;
+  dashReadyAt: number;
+  /** Extra cash from grabbing in quick succession; banked with the loot. */
+  bonus: number;
+  streak: number;
+  streakUntil: number;
+  jail: JailLock | null;
   stunReadyAt: number;
   gadgetReadyAt: number;
   statusUntil: number;
@@ -194,8 +205,12 @@ export interface MatchInit {
 }
 
 export type GameEvent =
-  | { type: 'loot_taken'; lootId: number; by: string; lootType: LootType; value: number }
-  | { type: 'loot_spawned'; items: LootItemNet[]; reason: 'drop' | 'escalation' }
+  | { type: 'loot_taken'; lootId: number; by: string; lootType: LootType; value: number; bonus: number; streak: number }
+  | { type: 'dash'; playerId: string; x: number; y: number; dir: number }
+  | { type: 'tackled'; playerId: string; by: string; x: number; y: number; lostValue: number }
+  | { type: 'pick'; playerId: string; ok: boolean; hits: number }
+  | { type: 'surprise'; kind: SurpriseKind; x: number; y: number; place: string }
+  | { type: 'loot_spawned'; items: LootItemNet[]; reason: 'drop' | 'escalation' | 'surprise' }
   | { type: 'alarm_level'; level: number; alarm: number }
   | { type: 'detected'; playerId: string; source: 'camera' | 'guard' | 'laser'; x: number; y: number }
   | { type: 'arrested'; playerId: string; x: number; y: number; lostValue: number }

@@ -1,6 +1,7 @@
 // Computer-controlled hero. It only acts through the same handle* calls a human
 // client uses, so speed, collision, range and capacity rules apply to it too.
 import {
+  DASH_SPEED,
   CAMERA_FOV,
   CAMERA_RANGE,
   CLASSES,
@@ -53,6 +54,7 @@ export interface BotWorld {
   handleCancel(id: string): void;
   handleAbility(id: string, now: number): void;
   handleRewind(id: string, now: number): void;
+  handleDash(id: string, now: number): void;
   handleGadget(id: string, slot: number, now: number): void;
 }
 
@@ -169,6 +171,7 @@ export class Bot {
     }
     if (this.goal?.kind === 'flee' && now >= this.goal.until) this.goal = null;
     if (this.rand() < skill.stunRivals) this.zapRival(now);
+    if (this.rand() < skill.stunRivals * 0.4) this.lunge(now);
     if (me.action || this.goal?.kind === 'flee') return;
 
     if (this.shouldLeave(now)) {
@@ -286,6 +289,21 @@ export class Bot {
     if (slot >= 0 && chased) return world.handleGadget(me.id, slot, now);
     const decoy = me.gadgets.indexOf('decoy');
     if (decoy >= 0 && !chased) world.handleGadget(me.id, decoy, now);
+  }
+
+  /** Dash into a nearby rival with a full bag. */
+  private lunge(now: number) {
+    const { me, world } = this;
+    if (now < me.dashReadyAt || me.action || this.goal?.kind === 'flee') return;
+    for (const o of world.players.values()) {
+      if (o.id === me.id || o.status !== 'active' || o.stunImmuneUntil > now) continue;
+      if (this.distanceTo(o) > 95 || o.inventory.reduce((s, i) => s + LOOT[i.type].value, 0) < 2000) continue;
+      if (!lineOfSight(me.x, me.y, o.x, o.y, world.doorState)) continue;
+      this.goal = { kind: 'flee', until: now + 380, x: o.x, y: o.y };
+      this.path = [{ x: o.x, y: o.y }];
+      world.handleDash(me.id, now);
+      return;
+    }
   }
 
   private zapRival(now: number) {
@@ -524,7 +542,8 @@ export class Bot {
       return;
     }
     const dir = Math.atan2(next.y - me.y, next.x - me.x);
-    const step = Math.min(this.speed * dt, this.distanceTo(next));
+    if (this.goal?.kind === 'flee' && this.skill.nerve > 0.2 && now >= me.dashReadyAt && this.path.length > 4) world.handleDash(me.id, now);
+    const step = Math.min(this.speed * (now < me.dashUntil ? DASH_SPEED : 1) * dt, this.distanceTo(next));
     const ahead = { x: me.x + Math.cos(dir) * 20, y: me.y + Math.sin(dir) * 20 };
     if (this.laserAhead(me, ahead, now)) {
       this.progress.at = now;
