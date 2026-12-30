@@ -12,9 +12,9 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           key={String(o.v)}
           disabled={disabled}
           onClick={() => onChange(o.v)}
-          className={`min-w-0 rounded-xl border px-2 py-2.5 text-left transition sm:px-3 disabled:cursor-default ${value === o.v ? 'border-loot/70 bg-loot/10 text-white shadow-glow' : 'border-white/10 bg-white/[0.02] text-steel-300 hover:border-white/25 disabled:hover:border-white/10'}`}
+          className={`min-w-0 rounded-lg border-2 px-2 py-1.5 text-center transition disabled:cursor-default ${value === o.v ? 'border-loot bg-loot/10 text-white shadow-[0_0_16px_-2px_#22e39a]' : 'border-white/15 bg-black/35 text-steel-100 hover:border-white/25 disabled:hover:border-white/10'}`}
         >
-          <div className="font-display text-[11px] font-bold uppercase sm:text-sm">{o.label}</div>
+          <div className="font-heist text-base font-bold uppercase leading-tight sm:text-lg sm:tracking-wide">{o.label}</div>
           {o.hint && <div className="text-[11px] text-steel-400">{o.hint}</div>}
         </button>
       ))}
@@ -87,10 +87,10 @@ export function CreateRoom() {
   return (
     <PageShell title="Plan a heist" onBack={() => go('menu')}>
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <div className="panel p-6">
+        <div className="hx p-6">
           <SettingsEditor settings={settings} onChange={(p) => setSettings({ ...settings, ...p })} />
         </div>
-        <div className="panel flex flex-col justify-between gap-6 p-6">
+        <div className="hx flex flex-col justify-between gap-6 p-6">
           <div>
             <div className="label">Briefing</div>
             <p className="mt-3 text-steel-300">

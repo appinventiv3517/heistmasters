@@ -20,7 +20,7 @@ export function LevelPicker({ value, onChange, label }: { value: BotLevel | null
           onClick={() => onChange(l)}
           aria-pressed={value === l}
           title={BOT_LEVEL_INFO[l].hint}
-          className="px-2.5 py-1.5 font-display text-xs font-bold uppercase text-steel-400 transition hover:text-white"
+          className="px-3 py-1 font-heist text-base font-bold uppercase tracking-wide text-steel-300 transition hover:text-white"
           style={value === l ? { backgroundColor: LEVEL_COLOR[l], color: '#07090f' } : undefined}
         >
           {BOT_LEVEL_INFO[l].name}
@@ -36,7 +36,7 @@ export function HeroSelect({ value, onChange, label }: { value: ClassId; onChang
       value={value}
       onChange={(e) => onChange(e.target.value as ClassId)}
       aria-label={label}
-      className="min-w-0 flex-1 rounded-lg border border-white/10 bg-ink-800 px-2 py-1.5 font-display text-sm font-bold uppercase outline-none focus:border-loot/60"
+      className="min-w-0 flex-1 rounded-lg border-2 border-loot/35 bg-[#0a1a18] px-2 py-0.5 font-heist text-lg font-bold uppercase italic tracking-wide outline-none focus:border-loot"
       style={{ color: hex(CLASSES[value].color) }}
     >
       {CLASS_IDS.map((c) => (
@@ -51,7 +51,7 @@ export function HeroSelect({ value, onChange, label }: { value: ClassId; onChang
 /** One computer opponent: portrait, hero, difficulty, remove. */
 export function BotRow({ bot, name, onChange, onRemove }: { bot: BotSetup; name: string; onChange: (p: Partial<BotSetup>) => void; onRemove?: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-black/35 p-2">
       <ClassPortrait classId={bot.classId} size={44} />
       <div className="flex min-w-[8rem] flex-1 flex-col gap-1">
         <span className="truncate text-xs text-steel-400">{name}</span>

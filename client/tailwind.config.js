@@ -13,6 +13,7 @@ export default {
       fontFamily: {
         display: ['"Chakra Petch"', 'Rajdhani', 'system-ui', 'sans-serif'],
         body: ['Inter', 'system-ui', 'sans-serif'],
+        heist: ['"Barlow Condensed"', '"Chakra Petch"', 'Impact', 'sans-serif'],
         comic: ['Bangers', 'Impact', '"Arial Black"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },

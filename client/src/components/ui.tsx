@@ -3,15 +3,6 @@ import { audio } from '../services/audio';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warn';
 
-const VARIANTS: Record<Variant, string> = {
-  primary:
-    'bg-gradient-to-b from-[#3dfbb0] to-[#16c482] text-ink-950 shadow-[0_8px_30px_-8px_rgba(34,227,154,.7)] hover:brightness-110 border border-[#7dffcf]/50',
-  secondary: 'bg-ink-700/80 text-white border border-white/10 hover:bg-ink-600 hover:border-white/20',
-  ghost: 'bg-transparent text-steel-300 border border-transparent hover:text-white hover:bg-white/5',
-  danger: 'bg-gradient-to-b from-[#ff5c77] to-[#d61f43] text-white border border-[#ff8ea2]/40 hover:brightness-110',
-  warn: 'bg-gradient-to-b from-[#ffc44d] to-[#f59e0b] text-ink-950 border border-[#ffe08a]/50 hover:brightness-110',
-};
-
 export function Button({
   variant = 'secondary',
   size = 'md',
@@ -20,7 +11,7 @@ export function Button({
   onClick,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg' }) {
-  const sizes = { sm: 'px-3 py-1.5 text-xs', md: 'px-5 py-2.5 text-sm', lg: 'px-7 py-3.5 text-base' };
+  const sizes = { sm: 'px-3.5 py-1.5 text-sm', md: 'px-5 py-2 text-lg', lg: 'px-7 py-3 text-2xl' };
   return (
     <button
       {...rest}
@@ -29,7 +20,7 @@ export function Button({
         onClick?.(e);
       }}
       onMouseEnter={() => audio.play('hover', 60)}
-      className={`inline-flex select-none items-center justify-center gap-2 rounded-xl font-display font-bold uppercase tracking-wider transition duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:saturate-0 ${VARIANTS[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex select-none items-center justify-center gap-2 btn btn-${variant} font-heist font-extrabold uppercase italic tracking-wide transition duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:saturate-0 ${sizes[size]} ${className}`}
     >
       {children}
     </button>
@@ -46,7 +37,7 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg' }: { 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={onClose}>
-      <div className={`panel w-full ${width} animate-pop p-6`} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className={`hx w-full ${width} max-h-[92vh] animate-pop overflow-y-auto p-6`} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="mb-5 flex items-center justify-between">
           <h2 className="heading text-xl">{title}</h2>
           <button className="rounded-lg p-1.5 text-steel-400 hover:bg-white/5 hover:text-white" onClick={onClose} aria-label="Close">
@@ -67,22 +58,25 @@ export function StatBar({ value, max = 5, color = '#22e39a' }: { value: number; 
   return (
     <div className="flex gap-1">
       {Array.from({ length: max }, (_, i) => (
-        <div key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i < value ? color : 'rgba(255,255,255,.08)' }} />
+        <div key={i} className="h-[7px] flex-1 rounded-sm" style={{ background: i < value ? color : 'rgba(255,255,255,.16)' }} />
       ))}
     </div>
   );
 }
 
-export function PageShell({ title, onBack, children, right }: { title: string; onBack: () => void; children: ReactNode; right?: ReactNode }) {
+export function PageShell({ title, onBack, children, right, wide = false }: { title: string; onBack: () => void; children: ReactNode; right?: ReactNode; wide?: boolean }) {
   return (
-    <div className="bg-blueprint min-h-full w-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-10">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="sm" onClick={onBack}>
+    <div className="scene min-h-full w-full bg-fixed" style={{ backgroundImage: 'linear-gradient(rgba(4,8,12,.25), rgba(4,8,12,.5)), url(/art/scene-solo.webp)' }}>
+      <div className={`mx-auto flex w-full flex-col gap-4 px-4 py-5 sm:px-8 ${wide ? 'max-w-[1360px]' : 'max-w-6xl'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-end gap-4">
+            <Button size="sm" onClick={onBack}>
               ← Back
             </Button>
-            <h1 className="heading text-2xl sm:text-3xl">{title}</h1>
+            <div>
+              <h1 className="heading text-4xl leading-none drop-shadow-[0_3px_0_#000] sm:text-5xl">{title}</h1>
+              <div className="mt-1.5 h-[3px] w-full bg-gradient-to-r from-loot via-loot/70 to-transparent" />
+            </div>
           </div>
           {right}
         </div>

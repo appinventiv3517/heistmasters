@@ -39,91 +39,100 @@ export function SoloSetup() {
   const h = CLASSES[hero];
 
   return (
-    <PageShell title="Play vs computer" onBack={() => go('menu')}>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <section className="panel p-5">
-          <h2 className="heading mb-3 text-lg">1. Your hero</h2>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+    <PageShell title="Play vs computer" onBack={() => go('menu')} wide>
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.08fr]">
+        <section className="hx p-4 sm:p-5">
+          <h2 className="heading border-b border-loot/25 pb-2 text-2xl leading-none">1. Your hero</h2>
+          <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-2.5 sm:grid-cols-5">
             {CLASS_IDS.map((c) => {
               const col = hex(CLASSES[c].color);
+              const on = hero === c;
               return (
                 <button
                   key={c}
                   onClick={() => update({ hero: c })}
-                  aria-pressed={hero === c}
-                  className="flex flex-col items-center rounded-xl border border-white/10 bg-white/[0.02] p-2 transition hover:border-white/30"
-                  style={hero === c ? { borderColor: col, boxShadow: `0 0 0 1px ${col}, 0 8px 26px -10px ${col}` } : undefined}
+                  aria-pressed={on}
+                  className="flex flex-col items-center rounded-xl border-2 border-transparent p-1 transition hover:bg-white/5"
+                  style={on ? { borderColor: col, boxShadow: `0 0 22px -3px ${col}, inset 0 0 16px -6px ${col}` } : undefined}
                 >
-                  <ClassPortrait classId={c} size={64} />
-                  <span className="mt-1 font-display text-[11px] font-bold uppercase text-white">{CLASSES[c].name}</span>
+                  <ClassPortrait classId={c} size={76} />
+                  <span className="mt-1 font-heist text-base font-bold uppercase leading-none tracking-wide text-white">{CLASSES[c].name}</span>
                 </button>
               );
             })}
           </div>
-          <div className="mt-3 rounded-xl bg-black/25 p-3 text-xs text-steel-300">
-            <span className="font-display text-sm font-bold uppercase" style={{ color: hex(h.color) }}>
-              {h.name}
-            </span>{' '}
-            · {h.perks.join(' · ')}
-            <div className="mt-1">
-              <span className="kbd mr-1">Q</span>
-              <b className="text-white">{h.ability.name}:</b> {h.ability.description}
+          <div className="mt-3 flex items-stretch overflow-hidden rounded-xl border border-white/20 bg-black/45">
+            <img src={`/art/hero-${hero}.webp`} alt="" className="w-28 shrink-0 object-cover sm:w-32" style={{ clipPath: 'polygon(0 0,100% 0,84% 100%,0 100%)' }} />
+            <div className="min-w-0 p-3 text-sm text-steel-100">
+              <div className="font-heist text-2xl font-extrabold uppercase italic leading-none" style={{ color: hex(h.color) }}>
+                {h.name}
+              </div>
+              <div className="mt-1 text-xs text-steel-300">{h.perks.join(' · ')}</div>
+              <div className="mt-2 text-xs leading-relaxed">
+                <span className="kbd mr-1.5 !border-loot !text-loot">Q</span>
+                <b className="uppercase text-white">{h.ability.name}:</b> {h.ability.description}
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="panel p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="heading text-lg">2. Computer opponents ({bots.length})</h2>
+        <section className="hx flex flex-col p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-loot/25 pb-2">
+            <h2 className="heading text-2xl leading-none">2. Computer opponents ({bots.length})</h2>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-steel-400">Set all</span>
+              <span className="font-heist text-base font-semibold uppercase text-steel-300">Set all</span>
               <LevelPicker value={shared} onChange={(level) => update({ bots: bots.map((b) => ({ ...b, level })) })} label="Difficulty for all opponents" />
             </div>
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="scrollbar-thin mt-3 flex flex-col gap-2 lg:max-h-[252px] lg:overflow-y-auto lg:pr-1">
             {bots.map((b, i) => (
               <BotRow key={b.key} bot={b} name={`Opponent ${i + 1}`} onChange={(p) => setBot(b.key, p)} onRemove={bots.length > 1 ? () => update({ bots: bots.filter((x) => x.key !== b.key) }) : undefined} />
             ))}
-            {bots.length < MAX_PLAYERS - 1 && (
-              <button
-                onClick={() => update({ bots: [...bots, { key: nextKey++, classId: freeHero([hero, ...bots.map((b) => b.classId)]), level: shared ?? 'medium' }] })}
-                className="rounded-xl border border-dashed border-white/15 p-3 text-sm font-semibold text-steel-300 transition hover:border-loot/60 hover:text-white"
-              >
-                + Add opponent
-              </button>
-            )}
           </div>
-          <ul className="mt-3 space-y-1 text-xs text-steel-400">
+          {bots.length < MAX_PLAYERS - 1 && (
+            <button
+              onClick={() => update({ bots: [...bots, { key: nextKey++, classId: freeHero([hero, ...bots.map((b) => b.classId)]), level: shared ?? 'medium' }] })}
+              className="mt-2.5 rounded-xl border-2 border-dashed border-loot/70 bg-loot/[0.04] p-2 font-heist text-xl font-extrabold uppercase italic text-white transition hover:bg-loot/15"
+            >
+              + Add opponent
+            </button>
+          )}
+          <ul className="mt-auto space-y-0.5 pt-3 text-sm text-steel-100">
             {BOT_LEVELS.map((l) => (
               <li key={l}>
-                <b style={{ color: LEVEL_COLOR[l] }}>{BOT_LEVEL_INFO[l].name}:</b> {BOT_LEVEL_INFO[l].hint}
+                <b className="mr-1.5 font-heist text-base uppercase tracking-wide" style={{ color: LEVEL_COLOR[l] }}>
+                  {BOT_LEVEL_INFO[l].name}:
+                </b>
+                {BOT_LEVEL_INFO[l].hint}
               </li>
             ))}
           </ul>
         </section>
+      </div>
 
-        <section className="panel p-5">
-          <h2 className="heading mb-3 text-lg">3. Target bank</h2>
-          <BankPicker value={settings.bank} onChange={(bank) => update({ settings: { ...settings, bank } })} />
+      <div className="grid gap-4 lg:grid-cols-[1.24fr_1fr]">
+        <section className="hx p-4 sm:p-5">
+          <h2 className="heading mb-3 text-2xl leading-none">3. Target bank</h2>
+          <BankPicker row value={settings.bank} onChange={(bank) => update({ settings: { ...settings, bank } })} />
         </section>
 
-        <section className="panel flex flex-col gap-5 p-5">
+        <section className="hx flex flex-col gap-3 p-4 sm:p-5">
           <div>
-            <div className="label mb-2">Heist length</div>
+            <div className="heading mb-1.5 text-xl leading-none">Heist length</div>
             <Segmented value={settings.duration} onChange={(duration) => update({ settings: { ...settings, duration } })} options={MATCH_DURATIONS.map((d) => ({ v: d, label: formatClock(d) }))} />
           </div>
           <div>
-            <div className="label mb-2">Bank security</div>
+            <div className="heading mb-1.5 text-xl leading-none">Bank security</div>
             <Segmented<Difficulty>
               value={settings.difficulty}
               onChange={(difficulty) => update({ settings: { ...settings, difficulty } })}
               options={(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => ({ v: d, label: DIFFICULTY_LABEL[d], hint: d === 'easy' ? '4 guards' : d === 'normal' ? '6 guards' : '8 fast guards' }))}
             />
           </div>
-          <Button variant="primary" size="lg" disabled={busy || !connected} onClick={() => playSolo(settings, hero, bots.map(({ classId, level }) => ({ classId, level })))}>
+          <Button variant="primary" size="lg" className="mt-auto !text-3xl" disabled={busy || !connected} onClick={() => playSolo(settings, hero, bots.map(({ classId, level }) => ({ classId, level })))}>
             {busy ? <Spinner /> : '▶'} Start heist
           </Button>
-          <p className="text-xs text-steel-400">Practice heists don't count towards your stats or the leaderboard.</p>
+          <p className="text-center text-xs text-steel-300">Practice heists don't count towards your stats or the leaderboard.</p>
         </section>
       </div>
     </PageShell>

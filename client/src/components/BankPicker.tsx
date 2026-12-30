@@ -48,10 +48,10 @@ export function BankArt({ bank }: { bank: BankId }) {
   );
 }
 
-export function BankPicker({ value, onChange, disabled }: { value: BankId; onChange: (b: BankId) => void; disabled?: boolean }) {
+export function BankPicker({ value, onChange, disabled, row = false }: { value: BankId; onChange: (b: BankId) => void; disabled?: boolean; row?: boolean }) {
   return (
     <div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid grid-cols-2 gap-2.5 ${row ? 'sm:grid-cols-4' : ''}`}>
         {BANK_IDS.map((id) => {
           const b = BANKS[id];
           const accent = hex(b.theme.accent);
@@ -62,14 +62,14 @@ export function BankPicker({ value, onChange, disabled }: { value: BankId; onCha
               disabled={disabled}
               onClick={() => onChange(id)}
               aria-pressed={selected}
-              className="rounded-xl border border-white/10 bg-white/[0.02] p-2 text-left transition hover:border-white/25 disabled:cursor-default"
-              style={selected ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}66, 0 8px 30px -12px ${accent}` } : undefined}
+              className="rounded-xl border-2 border-white/10 bg-black/40 p-1.5 text-center transition hover:border-white/40 disabled:cursor-default"
+              style={selected ? { borderColor: accent, boxShadow: `0 0 20px -2px ${accent}, inset 0 0 14px -6px ${accent}` } : undefined}
             >
               <BankArt bank={id} />
-              <div className="mt-2 font-display text-sm font-bold uppercase leading-tight" style={{ color: selected ? accent : undefined }}>
-                {b.icon} {b.short}
+              <div className="mt-1.5 font-heist text-lg font-bold uppercase leading-none tracking-wide" style={{ color: selected ? accent : undefined }}>
+                {b.short}
               </div>
-              <div className="text-[11px] text-steel-400">{b.tagline}</div>
+              <div className="mb-0.5 mt-1 text-[11px] leading-tight text-steel-300">{b.tagline}</div>
             </button>
           );
         })}

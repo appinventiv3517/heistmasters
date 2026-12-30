@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useState } from 'react';
 import { BANKS, CLASS_IDS, CLASSES, DIFFICULTY_LABEL, formatClock, hex, MIN_PLAYERS, type ClassId, type LobbyPlayer } from '@heist/shared';
 import { clearRoomFromUrl, inviteUrl, useApp } from '../store/appStore';
@@ -7,7 +8,7 @@ import { Avatar } from '../components/Avatar';
 import { BankArt } from '../components/BankPicker';
 import { ClassPortrait } from '../components/ClassPortrait';
 import { Logo } from '../components/Logo';
-import { Button, StatBar } from '../components/ui';
+import { Button, Modal, StatBar } from '../components/ui';
 import { SettingsEditor } from './CreateRoom';
 
 function useServerCountdown(endsAt: number | null, serverNow: number) {
@@ -47,30 +48,27 @@ function fallbackCopy(text: string, done: () => void) {
 
 function PlayerCard({ p, me, canKick, onKick }: { p: LobbyPlayer; me: boolean; canKick: boolean; onKick: () => void }) {
   const cls = CLASSES[p.classId];
+  const col = hex(p.color);
   return (
-    <div
-      className={`group relative flex items-center gap-3 rounded-xl border p-3 transition ${p.ready ? 'border-loot/40 bg-loot/[0.06]' : 'border-white/[0.07] bg-white/[0.02]'} ${!p.connected ? 'opacity-50' : ''}`}
-      style={{ boxShadow: me ? `inset 3px 0 0 ${hex(p.color)}` : undefined }}
-    >
-      <Avatar avatar={p.avatar} size={44} ring={hex(p.color)} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate font-semibold text-white">{p.name}</span>
+    <div className={`relative flex items-center gap-3 rounded-xl border bg-black/40 py-2 pl-3 pr-3 transition ${p.ready ? 'border-loot/60' : 'border-white/20'} ${p.connected ? '' : 'opacity-50'}`} style={{ boxShadow: me ? `inset 5px 0 0 ${col}` : undefined }}>
+      <Avatar avatar={p.avatar} size={46} ring={col} />
+      <div className="min-w-0 flex-1 font-heist leading-none">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-xl font-bold text-white">{p.name}</span>
           {p.isHost && <span title="Host">👑</span>}
+          {p.isHost && <span className="rounded border border-loot px-1.5 text-sm font-bold text-loot">HOST</span>}
           {p.bot && <LevelBadge level={p.bot} />}
-          {me && <span className="chip !py-0 text-[10px] text-loot">YOU</span>}
+          {me && !p.isHost && <span className="rounded border border-loot px-1.5 text-sm font-bold text-loot">YOU</span>}
         </div>
-        <div className="mt-0.5 flex items-center gap-2 text-xs">
-          <span style={{ color: hex(cls.color) }} className="font-display font-bold uppercase">
-            {cls.name}
-          </span>
+        <div className="mt-1 flex items-center gap-2 text-base font-bold uppercase">
+          <span style={{ color: hex(cls.color) }}>{cls.name}</span>
           {!p.connected ? <span className="text-warn">reconnecting…</span> : p.inMatch ? <span className="text-sky-300">in heist</span> : null}
           {p.rematchVote && <span className="text-loot">rematch ✓</span>}
         </div>
       </div>
-      <div className={`font-display text-xs font-bold uppercase ${p.ready ? 'text-loot' : 'text-steel-500'}`}>{p.ready ? 'Ready' : 'Not ready'}</div>
+      <div className={`font-heist text-base font-bold uppercase ${p.ready ? 'text-loot' : 'text-steel-300'}`}>{p.ready ? '✓ Ready' : 'Not ready'}</div>
       {canKick && (
-        <button onClick={onKick} className="ml-1 rounded-lg px-2 py-1 text-xs text-steel-400 opacity-60 transition hover:bg-danger/20 hover:text-danger group-hover:opacity-100" title={`Remove ${p.name}`}>
+        <button onClick={onKick} className="rounded px-1.5 text-steel-300 transition hover:bg-danger/25 hover:text-danger" title={`Remove ${p.name}`}>
           ✕
         </button>
       )}
@@ -78,28 +76,32 @@ function PlayerCard({ p, me, canKick, onKick }: { p: LobbyPlayer; me: boolean; c
   );
 }
 
-function ClassCard({ id, selected, onSelect, disabled, count }: { id: ClassId; selected: boolean; onSelect: () => void; disabled: boolean; count: number }) {
+function HeroCard({ id, selected, onSelect, disabled, count }: { id: ClassId; selected: boolean; onSelect: () => void; disabled: boolean; count: number }) {
   const c = CLASSES[id];
   const col = hex(c.color);
   return (
     <button
       onClick={onSelect}
       disabled={disabled}
-      className={`relative flex flex-col gap-3 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed ${selected ? 'bg-white/[0.06]' : 'border-white/[0.07] bg-white/[0.02] hover:border-white/20'}`}
-      style={selected ? { borderColor: col, boxShadow: `0 0 0 1px ${col}55, 0 10px 40px -12px ${col}88` } : undefined}
+      aria-pressed={selected}
+      className="group relative flex min-h-[212px] flex-col overflow-hidden rounded-2xl border-2 border-white/20 bg-[#080f14] text-left transition enabled:hover:border-white/50 disabled:cursor-not-allowed"
+      style={selected ? { borderColor: col, boxShadow: `0 0 26px -3px ${col}, inset 0 0 30px -14px ${col}` } : undefined}
     >
-      {count > 0 && <span className="chip absolute right-3 top-3 !text-[10px] text-steel-300">×{count}</span>}
-      <div className="flex items-center gap-3">
-        <ClassPortrait classId={id} size={84} />
-        <div>
-          <div className="font-display text-lg font-bold uppercase" style={{ color: col }}>
+      <img src={`/art/hero-${id}.webp`} alt="" draggable={false} className="absolute inset-y-0 left-0 h-full w-[40%] border-r-2 object-cover transition duration-300 group-hover:brightness-110" style={{ borderColor: `${col}99` }} />
+      <div className="ml-[42%] pr-3 pt-2.5">
+        <div className="flex items-start justify-between">
+          <div className="font-heist text-3xl font-extrabold uppercase italic leading-none" style={{ color: col }}>
             {c.name}
           </div>
-          <div className="text-xs text-steel-400">{c.tagline}</div>
+          {selected ? (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-lg font-black text-black" style={{ background: col }}>
+              ✓
+            </span>
+          ) : count > 0 ? (
+            <span className="chip !text-[11px] text-steel-100">×{count}</span>
+          ) : null}
         </div>
-      </div>
-      <p className="text-xs leading-relaxed text-steel-300">{c.description}</p>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[10px] uppercase tracking-wider text-steel-400">
+        <div className="mb-1 mt-0.5 text-sm text-white">{c.tagline}</div>
         {(
           [
             ['Speed', c.stats.speed],
@@ -108,30 +110,36 @@ function ClassCard({ id, selected, onSelect, disabled, count }: { id: ClassId; s
             ['Tech', c.stats.tech],
           ] as const
         ).map(([k, v]) => (
-          <div key={k}>
-            <div className="mb-1">{k}</div>
-            <StatBar value={v} color={col} />
+          <div key={k} className="flex items-center gap-2 last:mb-2">
+            <span className="w-[68px] font-heist text-base font-bold uppercase leading-[1.15] text-steel-100">{k}</span>
+            <div className="flex-1">
+              <StatBar value={v} color={col} />
+            </div>
           </div>
         ))}
       </div>
-      <div className="rounded-xl bg-black/25 p-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-white">
-            <span className="kbd mr-1.5">Q</span>
-            {c.ability.name}
-          </span>
-          <span className="text-[10px] text-steel-400">{c.ability.cooldown}s cooldown</span>
+      <div className="relative mb-2 ml-[26%] mr-2 mt-auto rounded-xl border border-white/30 bg-[#0a1118]/95 p-2">
+        <div className="flex items-center gap-2 font-heist text-lg font-bold uppercase leading-none text-white">
+          <span className="kbd !min-w-[1.5rem] !py-0">Q</span>
+          <span className="flex-1">{c.ability.name}</span>
+          <span className="normal-case">{c.ability.cooldown}s</span>
         </div>
-        <div className="mt-1 text-[11px] text-steel-400">{c.ability.description}</div>
+        <div className="mt-1 text-xs leading-snug text-steel-100">{c.ability.description}</div>
       </div>
     </button>
   );
+}
+
+function hostHint(status: string, ready: number, meReady: boolean) {
+  if (status === 'countdown') return 'Heist starting…';
+  return ready + (meReady ? 0 : 1) >= MIN_PLAYERS ? 'Your crew is ready. Start whenever you like.' : `You need at least ${MIN_PLAYERS} players. Invite someone or add a computer player.`;
 }
 
 export function Lobby() {
   const room = useApp((s) => s.room);
   const results = useApp((s) => s.room?.lastResults ?? null);
   const app = useApp();
+  const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
 
   const countdown = useServerCountdown(room?.status === 'countdown' ? room.countdownEndsAt : null, room?.serverNow ?? Date.now());
@@ -155,167 +163,141 @@ export function Lobby() {
     else copy(link, () => flash('link'));
   };
 
+  const inLobby = room.status === 'lobby';
+  const bank = BANKS[room.settings.bank];
   return (
-    <div className="bg-blueprint min-h-full w-full overflow-y-auto">
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-8 sm:py-8">
+    <div className="scene min-h-full w-full bg-fixed" style={{ backgroundImage: 'url(/art/scene-lobby.webp)' }}>
+      <div className="mx-auto flex min-h-full max-w-[1400px] flex-col gap-4 px-4 pb-36 pt-4 sm:px-8 lg:px-[4%] lg:pb-4">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <Logo compact />
-          <div className="flex items-center gap-2">
-            {results && (
-              <Button size="sm" variant="ghost" onClick={() => app.go('results')}>
-                Last results
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                app.leaveRoom();
-                clearRoomFromUrl();
-              }}
-            >
-              Leave room
+          <section className="hx flex flex-1 flex-wrap items-center gap-x-5 gap-y-2 px-5 py-2.5 lg:max-w-[900px]" style={{ '--c': '#5b6b80' } as React.CSSProperties}>
+            <div>
+              <div className="font-heist text-base font-semibold uppercase leading-none tracking-wider text-steel-100">{room.settings.isPublic ? 'Public room' : 'Room'} code</div>
+              <button onClick={() => copy(room.code, () => flash('code'))} className="group flex items-center gap-3" title="Copy room code">
+                <span className="font-heist text-4xl font-bold leading-none tracking-[0.2em] text-white">{room.code}</span>
+                <span className="rounded-lg border border-white/50 px-2.5 py-0.5 font-heist text-lg font-bold uppercase text-white group-hover:border-loot group-hover:text-loot">{copied === 'code' ? '✓ Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <div className="hidden min-w-0 flex-1 border-l border-white/30 pl-5 md:block">
+              <div className="font-heist text-base font-semibold uppercase leading-none tracking-wider text-steel-100">Invite link</div>
+              <button onClick={() => copy(link, () => flash('link'))} title="Copy invite link" className="mt-1.5 block w-full truncate rounded-lg border border-white/50 px-3 py-1 text-left text-sm text-white hover:border-loot">
+                {copied === 'link' ? '✓ Link copied' : `🔗 ${link.replace(/^https?:\/\//, '')}`}
+              </button>
+            </div>
+            <Button className="!text-loot" onClick={share}>
+              ➤ Invite crew
             </Button>
-          </div>
+          </section>
         </header>
 
-        {/* Room code bar */}
-        <section className="panel flex flex-wrap items-center gap-4 p-4 sm:p-5">
-          <div>
-            <div className="label">{room.settings.isPublic ? 'Public room' : 'Private room'} code</div>
-            <button onClick={() => copy(room.code, () => flash('code'))} className="group mt-1 flex items-center gap-3" title="Copy room code">
-              <span className="font-mono text-3xl font-bold tracking-[0.35em] text-white sm:text-4xl">{room.code}</span>
-              <span className="chip text-steel-300 group-hover:text-white">{copied === 'code' ? '✓ Copied' : 'Copy'}</span>
-            </button>
-          </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <div className="hidden max-w-xs truncate rounded-lg bg-black/30 px-3 py-2 font-mono text-xs text-steel-400 md:block">{link}</div>
-            <Button variant="secondary" onClick={() => copy(link, () => flash('link'))}>
-              {copied === 'link' ? '✓ Link copied' : 'Copy invite link'}
-            </Button>
-            <Button variant="secondary" onClick={share}>
-              Invite friends
-            </Button>
-          </div>
-        </section>
+        {playingWithoutMe && <div className="hx p-3 text-center text-white">A heist is in progress. You weren't ready when it started, so you'll join the next round from this lobby.</div>}
 
-        {playingWithoutMe && (
-          <div className="panel border-sky-400/30 p-4 text-center text-sky-100">
-            A heist is in progress. You weren't ready when it started — you'll be able to join the next round from this lobby.
-          </div>
-        )}
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-          {/* Players */}
-          <section className="panel flex flex-col gap-3 p-4 sm:p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="heading text-lg">Crew</h2>
-              <span className="text-sm text-steel-400">
-                {room.players.length}/{room.settings.maxPlayers} · {readyCount} ready
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <section className="hx hx-amber flex flex-col p-4 lg:h-[clamp(440px,60vh,640px)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="heading text-3xl leading-none">Crew</h2>
+              <span className="font-heist text-lg font-bold uppercase text-white">
+                {readyCount}/{room.players.length} ready
               </span>
             </div>
-            <div className="flex flex-col gap-2">
-              {room.players.map((p) => p.bot && isHost && room.status === 'lobby' ? (
-                <BotRow key={p.id} bot={{ classId: p.classId, level: p.bot }} name={p.name} onChange={(patch) => app.updateBot(p.id, patch)} onRemove={() => app.kick(p.id)} />
-              ) : (
-                <PlayerCard key={p.id} p={p} me={p.id === self?.id} canKick={isHost && p.id !== self?.id && room.status === 'lobby'} onKick={() => app.kick(p.id)} />
-              ))}
-              {isHost && room.status === 'lobby' && room.players.length < room.settings.maxPlayers && (
+            <div className="scrollbar-thin flex flex-1 flex-col gap-2 overflow-y-auto pr-1">
+              {room.players.map((p) =>
+                p.bot && isHost && inLobby ? (
+                  <BotRow key={p.id} bot={{ classId: p.classId, level: p.bot }} name={p.name} onChange={(patch) => app.updateBot(p.id, patch)} onRemove={() => app.kick(p.id)} />
+                ) : (
+                  <PlayerCard key={p.id} p={p} me={p.id === self?.id} canKick={isHost && p.id !== self?.id && inLobby} onKick={() => app.kick(p.id)} />
+                ),
+              )}
+              {isHost && inLobby && room.players.length < room.settings.maxPlayers && (
                 <button
                   onClick={() => app.addBot({ classId: freeHero(room.players.map((p) => p.classId)), level: room.players.filter((p) => p.bot).at(-1)?.bot ?? 'medium' })}
-                  className="rounded-xl border border-dashed border-loot/40 p-3 text-sm font-semibold text-loot transition hover:border-loot hover:bg-loot/5"
+                  className="shrink-0 rounded-xl border-2 border-dashed border-loot/80 bg-loot/10 py-2 font-heist text-xl font-extrabold uppercase italic text-loot transition hover:bg-loot/20"
                 >
                   🤖 Add computer player
                 </button>
               )}
               {Array.from({ length: Math.max(0, room.settings.maxPlayers - room.players.length) }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 rounded-xl border border-dashed border-white/[0.07] p-3 text-sm text-steel-500">
-                  <div className="h-11 w-11 rounded-full border border-dashed border-white/10" />
-                  Waiting for a hero…
+                <div key={i} className="flex shrink-0 items-center gap-4 rounded-xl border border-dashed border-white/30 px-3 py-1.5 font-heist text-lg font-medium uppercase tracking-wide text-steel-100">
+                  <span className="h-8 w-8 rounded-full border border-dashed border-white/40" />
+                  Waiting for a crew member…
                 </div>
               ))}
             </div>
-            <div className="mt-2 border-t border-white/5 pt-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="label">Heist settings</h3>
-                {!isHost && <span className="text-[11px] text-steel-500">Host controls these</span>}
-              </div>
-              {isHost && room.status === 'lobby' ? (
-                <SettingsEditor settings={room.settings} onChange={(p) => app.changeSettings(p)} />
-              ) : (
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="col-span-2 rounded-lg bg-black/20 p-2">
-                    <div className="label !text-[10px]">Target bank</div>
-                    <div className="mb-2 font-semibold text-white">{BANKS[room.settings.bank].name}</div>
-                    <BankArt bank={room.settings.bank} />
-                    <p className="mt-2 text-xs text-steel-300">{BANKS[room.settings.bank].description}</p>
-                  </div>
-                  <div className="rounded-lg bg-black/20 p-2">
-                    <div className="label !text-[10px]">Duration</div>
-                    {formatClock(room.settings.duration)}
-                  </div>
-                  <div className="rounded-lg bg-black/20 p-2">
-                    <div className="label !text-[10px]">Security</div>
-                    {DIFFICULTY_LABEL[room.settings.difficulty]}
-                  </div>
-                  <div className="rounded-lg bg-black/20 p-2">
-                    <div className="label !text-[10px]">Max players</div>
-                    {room.settings.maxPlayers}
-                  </div>
-                  <div className="rounded-lg bg-black/20 p-2">
-                    <div className="label !text-[10px]">Visibility</div>
-                    {room.settings.isPublic ? 'Public' : 'Private'}
-                  </div>
-                </div>
-              )}
-            </div>
           </section>
 
-          {/* Class select */}
-          <section className="flex flex-col gap-4">
-            <div className="panel p-4 sm:p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="heading text-lg">Choose your hero</h2>
-                <span className="text-xs text-steel-400">Heroes can be shared</span>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {CLASS_IDS.map((id) => (
-                  <ClassCard
-                    key={id}
-                    id={id}
-                    selected={self?.classId === id}
-                    disabled={!self || lockClass || room.status === 'playing'}
-                    count={room.players.filter((p) => p.classId === id).length}
-                    onSelect={() => app.setClass(id)}
-                  />
-                ))}
-              </div>
+          <section className="hx hx-amber flex flex-col p-4 lg:h-[clamp(440px,60vh,640px)]">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="heading text-3xl leading-none">Choose your hero</h2>
+              <span className="font-heist text-lg font-medium uppercase italic tracking-wider text-steel-100">Heroes can be shared</span>
             </div>
-
-            <div className="panel sticky bottom-3 flex flex-wrap items-center gap-3 p-4">
-              <div className="mr-auto text-sm text-steel-300">
-                {room.status === 'countdown'
-                  ? 'Heist starting…'
-                  : isHost
-                    ? readyCount + (self?.ready ? 0 : 1) >= MIN_PLAYERS
-                      ? 'Your crew is ready. Start whenever you like.'
-                      : `Waiting for at least ${MIN_PLAYERS} ready players (you count once you press Start).`
-                    : self?.ready
-                      ? 'Waiting for the host to start the heist…'
-                      : 'Pick a hero and ready up.'}
-              </div>
-              <Button variant={self?.ready ? 'secondary' : 'warn'} size="lg" disabled={!self || room.status === 'playing'} onClick={() => app.setReady(!self?.ready)}>
-                {self?.ready ? '✓ Ready' : 'Ready up'}
-              </Button>
-              {isHost && (
-                <Button variant="primary" size="lg" disabled={!canStart} onClick={() => app.startHeist()}>
-                  Start heist
-                </Button>
-              )}
+            <div className="scrollbar-thin grid flex-1 auto-rows-max gap-3 overflow-y-auto p-1 pr-2 sm:grid-cols-2">
+              {CLASS_IDS.map((id) => (
+                <HeroCard key={id} id={id} selected={self?.classId === id} disabled={!self || lockClass || room.status === 'playing'} count={room.players.filter((p) => p.classId === id).length} onSelect={() => app.setClass(id)} />
+              ))}
             </div>
           </section>
         </div>
+
+        <div className="mt-auto grid items-end gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+          {/* The plan for tonight, laid out on the desk */}
+          <section className="hx flex flex-wrap items-center gap-4 p-3 lg:max-w-[760px]">
+            <div className="w-40 shrink-0">
+              <BankArt bank={room.settings.bank} />
+            </div>
+            <div className="min-w-[200px] flex-1 font-heist uppercase">
+              <div className="text-base font-semibold leading-none tracking-wider text-steel-300">Tonight's target</div>
+              <div className="text-2xl font-extrabold italic leading-tight" style={{ color: hex(bank.theme.accent) }}>
+                {bank.name}
+              </div>
+              <div className="text-lg font-semibold leading-tight text-white">
+                {formatClock(room.settings.duration)} · {DIFFICULTY_LABEL[room.settings.difficulty]} security · max {room.settings.maxPlayers} · {room.settings.isPublic ? 'Public' : 'Private'}
+              </div>
+              <div className="mt-1 text-sm normal-case text-steel-300">{isHost ? hostHint(room.status, readyCount, !!self?.ready) : self?.ready ? 'Waiting for the host to start the heist…' : 'Pick a hero and ready up. The host controls these settings.'}</div>
+            </div>
+            <div className="flex flex-col gap-2">
+              {isHost && inLobby && <Button onClick={() => setEditing(true)}>⚙ Change plan</Button>}
+              <div className="flex gap-1">
+                {results && (
+                  <Button size="sm" variant="ghost" onClick={() => app.go('results')}>
+                    Last results
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    app.leaveRoom();
+                    clearRoomFromUrl();
+                  }}
+                >
+                  Leave room
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <div className="fixed inset-x-4 bottom-3 z-10 flex flex-col gap-2 lg:static">
+            {isHost && canStart && (
+              <Button variant="primary" size="lg" className="!py-2.5 !text-3xl lg:!px-10 lg:!py-4 lg:!text-5xl" onClick={() => app.startHeist()}>
+                ▶ Start heist
+              </Button>
+            )}
+            <Button
+              variant={isHost && canStart ? 'secondary' : self?.ready ? 'warn' : 'primary'}
+              size="lg"
+              className={isHost && canStart ? '!text-xl' : '!py-3 !text-3xl lg:!px-12 lg:!py-5 lg:!text-5xl'}
+              disabled={!self || room.status === 'playing'}
+              onClick={() => app.setReady(!self?.ready)}
+            >
+              {self?.ready ? '✓ Ready – tap to undo' : '✔ Ready up'}
+            </Button>
+          </div>
+        </div>
       </div>
+
+      <Modal open={editing && isHost && inLobby} onClose={() => setEditing(false)} title="Change the plan" width="max-w-2xl">
+        <SettingsEditor settings={room.settings} onChange={(p) => app.changeSettings(p)} />
+      </Modal>
 
       {room.status === 'countdown' && (
         <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm">
